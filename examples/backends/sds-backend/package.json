@@ -1,0 +1,7 @@
+{
+  "name": "@cmsis-timeline-ui/sds-backend",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "dependencies": {"yaml": "^2.9.0"}
+}

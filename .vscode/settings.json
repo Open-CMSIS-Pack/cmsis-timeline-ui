@@ -1,0 +1,4 @@
+{
+  // Avoid enabling the Node inspector's network tracking while the Extension Development Host starts.
+  "debug.javascript.enableNetworkView": false
+}

@@ -1,0 +1,25 @@
+{
+  "name": "timeline-analyzer-backends",
+  "displayName": "CMSIS Timeline UI Example Backends",
+  "description": "Trace and measurement adapters for extension developers using CMSIS Timeline UI.",
+  "publisher": "local",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui.git",
+    "directory": "extensions/analyzer-backends"
+  },
+  "engines": {
+    "vscode": "^1.104.0"
+  },
+  "main": "./dist/extension.js",
+  "files": [
+    "dist/**",
+    "README.md",
+    "LICENSE.txt",
+    "THIRD_PARTY_NOTICES.txt"
+  ],
+  "activationEvents": []
+}

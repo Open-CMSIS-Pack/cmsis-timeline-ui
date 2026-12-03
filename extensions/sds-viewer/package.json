@@ -1,0 +1,122 @@
+{
+  "name": "sds-viewer",
+  "displayName": "SDS Viewer",
+  "description": "Explore synchronized SDS recordings, measurements, images, audio and tags on a shared timeline.",
+  "publisher": "local",
+  "private": true,
+  "version": "0.1.11",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui.git",
+    "directory": "extensions/sds-viewer"
+  },
+  "engines": {
+    "vscode": "^1.104.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "files": [
+    "dist/**",
+    "media/**",
+    "README.md",
+    "LICENSE.txt",
+    "THIRD_PARTY_NOTICES.txt",
+    "examples/**",
+    "packages/viewer-ui/custom-view.d.ts"
+  ],
+  "activationEvents": [
+    "onWebviewPanel:sdsViewer.timeline"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "sdsViewer",
+          "title": "SDS Viewer",
+          "icon": "media/sds.svg"
+        }
+      ]
+    },
+    "views": {
+      "sdsViewer": [
+        {
+          "id": "sdsViewer.recordings",
+          "name": "Recordings"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "sdsViewer.open",
+        "title": "Open Recording…",
+        "category": "SDS Viewer",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "sdsViewer.newView",
+        "title": "Open Another View",
+        "category": "SDS Viewer",
+        "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "sdsViewer.compare",
+        "title": "Compare Signal Recordings…",
+        "category": "SDS Viewer",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "sdsViewer.exportHtml",
+        "title": "Export Interactive HTML…",
+        "category": "SDS Viewer",
+        "icon": "$(export)"
+      },
+      {
+        "command": "sdsViewer.exportData",
+        "title": "Export Measurements…",
+        "category": "SDS Viewer"
+      },
+      {
+        "command": "sdsViewer.generateReport",
+        "title": "Generate Analysis Report…",
+        "category": "SDS Viewer"
+      },
+      {
+        "command": "sdsViewer.loadCustomView",
+        "title": "Load Custom View…",
+        "category": "SDS Viewer"
+      },
+      {
+        "command": "sdsViewer.openGyroExample",
+        "title": "Open Gyroscope Example",
+        "category": "SDS Viewer"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "sdsViewer.open",
+          "when": "resourceFilename =~ /\\.(sds|sdsio\\.ya?ml)$/i",
+          "group": "navigation"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "sdsViewer.open",
+          "when": "view == sdsViewer.recordings",
+          "group": "navigation"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "sdsViewer.newView",
+          "when": "activeWebviewPanelId == sdsViewer.timeline",
+          "group": "navigation"
+        }
+      ]
+    }
+  }
+}

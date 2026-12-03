@@ -1,0 +1,8 @@
+{
+  "name": "@cmsis-timeline-ui/viewer-backend",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "type": "commonjs",
+  "dependencies": { "ws": "^8.18.0" }
+}

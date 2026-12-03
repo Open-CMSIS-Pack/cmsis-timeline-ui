@@ -1,0 +1,9 @@
+sds:
+  name: Gyroscope
+  description: Synthetic body-frame angular velocity at 256 samples/s
+  tick-frequency: 256
+  sample-frequency: 256
+  content:
+    - {value: Gyro X, type: float, unit: deg/s}
+    - {value: Gyro Y, type: float, unit: deg/s}
+    - {value: Gyro Z, type: float, unit: deg/s}

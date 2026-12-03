@@ -1,0 +1,6 @@
+sdsio:
+  streams:
+    - name: Gyroscope
+      vector-3d:
+        fields: [ Gyro X, Gyro Y, Gyro Z ]
+        label: 3D angular velocity

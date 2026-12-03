@@ -1,0 +1,9 @@
+node_modules/
+dist/
+artifacts/
+.DS_Store
+
+# Local SDS Viewer state
+*.sds.view.json
+*.sdsio.yml.view.json
+*.sdsio.yaml.view.json
