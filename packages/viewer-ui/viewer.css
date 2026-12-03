@@ -1,0 +1,506 @@
+/**
+ * Copyright 2026 Arm Limited
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/* generated with AI */
+
+/* SPDX-License-Identifier: Apache-2.0 */
+html,
+body,
+#viewer {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.sv-root {
+  --sv-bg: var(--vscode-editor-background, #1e2329);
+  --sv-fg: var(--vscode-editor-foreground, #d7d9df);
+  --sv-muted: var(--vscode-descriptionForeground, #a7adb7);
+  --sv-border: var(--vscode-panel-border, #42474e);
+  --sv-hover: var(--vscode-toolbar-hoverBackground, #384351);
+  --sv-active: var(--vscode-list-activeSelectionBackground, #314b68);
+  --sv-section: var(--vscode-sideBarSectionHeader-background, #292f37);
+  --sv-focus: var(--vscode-focusBorder, #4986c5);
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  color: var(--sv-fg);
+  background: var(--sv-bg);
+  font: var(--vscode-font-size, 13px) / 1.4 var(--vscode-font-family, system-ui, sans-serif);
+  outline: none;
+}
+.sv-root *,
+.sv-root *::before,
+.sv-root *::after {
+  box-sizing: border-box;
+}
+.sv-root button {
+  color: inherit;
+  font: inherit;
+}
+.sv-root button:focus-visible,
+.sv-root input:focus-visible,
+.sv-split:focus-visible {
+  outline: 1px solid var(--sv-focus);
+  outline-offset: -1px;
+}
+.sv-toolbar,
+.sv-toolbar-actions,
+.sv-toolgroup,
+.sv-panel-name,
+.sv-field,
+.sv-status,
+.sv-menu-option {
+  display: flex;
+  align-items: center;
+}
+.sv-toolbar {
+  height: 34px;
+  padding: 3px 5px;
+  gap: 4px;
+  flex: none;
+  border-bottom: 1px solid var(--sv-border);
+  background: var(--vscode-sideBar-background, var(--sv-bg));
+  min-width: 0;
+}
+.sv-toolbar-actions {
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sv-toolgroup {
+  gap: 2px;
+  flex: none;
+}
+.sv-toolgroup + .sv-toolgroup {
+  border-left: 1px solid var(--sv-border);
+  padding-left: 5px;
+}
+.sv-icon {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: none;
+  width: 26px;
+  height: 24px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+.sv-icon:hover,
+.sv-menu-option:hover,
+.sv-menu-option:focus-visible {
+  background: var(--sv-hover);
+}
+.sv-icon[aria-pressed='true'] {
+  background: var(--sv-active);
+}
+.sv-config {
+  flex: 0 0 28px;
+  padding: 0;
+  background: var(--vscode-sideBar-background, var(--sv-bg));
+}
+.sv-grid {
+  display: grid;
+  grid-template-columns: var(--sv-side, 160px) minmax(0, 1fr);
+  min-width: 0;
+}
+.sv-ruler-row {
+  height: 29px;
+  flex: none;
+  border-bottom: 1px solid var(--sv-border);
+}
+.sv-ruler-title,
+.sv-tag-heading {
+  color: var(--sv-muted);
+  align-self: center;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.sv-ruler,
+.sv-wave {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.sv-plot,
+.sv-statistics {
+  touch-action: pan-y;
+}
+.sv-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+.sv-ruler-row {
+  margin-right: var(--sv-scrollbar, 0px);
+}
+.sv-cell,
+.sv-left {
+  border-right: 1px solid var(--sv-border);
+  min-width: 0;
+}
+.sv-panel {
+  position: relative;
+  border-bottom: 1px solid var(--sv-border);
+}
+.sv-heading,
+.sv-info-row {
+  --sv-heading-height: 25px;
+  min-height: var(--sv-heading-height);
+  border-bottom: 1px solid var(--sv-border);
+}
+.sv-heading {
+  background: var(--sv-section);
+}
+.sv-info-row {
+  height: var(--sv-heading-height);
+}
+.sv-info-label,
+.sv-info-text {
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sv-muted);
+  font-size: 11px;
+  line-height: calc(var(--sv-heading-height) - 1px);
+}
+.sv-plot > .sv-info-text {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sv-panel-name {
+  gap: 3px;
+}
+.sv-panel-name strong {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sv-panel-name .sv-icon {
+  width: 18px;
+  height: 20px;
+}
+.sv-statistics {
+  padding: 3px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  color: var(--sv-muted);
+  font-size: 11px;
+}
+.sv-selected > .sv-heading {
+  background: var(--vscode-list-inactiveSelectionBackground, var(--sv-hover));
+}
+.sv-content {
+  position: relative;
+  max-height: min(360px, 75vh);
+}
+.sv-content + .sv-signal-track,
+.sv-xy-group + .sv-analysis-row,
+.sv-xy-lane + .sv-xy-lane {
+  border-top: 1px solid var(--sv-border);
+}
+.sv-xy-sidebar .sv-field[data-signal] {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 2fr) minmax(0, 1fr);
+}
+.sv-xy-sidebar .sv-value,
+.sv-lane-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv-xy-lane {
+  position: relative;
+}
+.sv-xy-lane .sv-plot {
+  height: 100%;
+}
+.sv-lane-label {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  max-width: calc(100% - 8px);
+  padding: 0 3px;
+  background: var(--sv-bg);
+  font-size: 11px;
+  pointer-events: none;
+}
+.sv-status[hidden] {
+  display: none;
+}
+.sv-left {
+  padding: 3px 4px;
+  overflow: auto;
+  min-height: 0;
+}
+.sv-xy-sidebar {
+  overflow: hidden;
+}
+.sv-field {
+  min-height: 23px;
+  gap: 4px;
+  font-size: 12px;
+}
+.sv-field input,
+.sv-menu-option input {
+  margin: 0;
+  width: 13px;
+  height: 13px;
+  flex: none;
+  accent-color: var(--sv-focus);
+}
+.sv-dot {
+  border-radius: 2px;
+  width: 6px;
+  height: 10px;
+  flex: none;
+}
+.sv-value-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv-value,
+.sv-records,
+.sv-ruler-title,
+.sv-status {
+  font-variant-numeric: tabular-nums;
+}
+.sv-value {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--sv-muted);
+}
+.sv-active-signal {
+  background: var(--vscode-list-inactiveSelectionBackground, var(--sv-hover));
+}
+.sv-meta {
+  color: var(--sv-muted);
+  font-size: 11px;
+}
+.sv-audio-sidebar .sv-meta {
+  overflow-wrap: anywhere;
+}
+.sv-audio-sidebar .sv-value-name {
+  display: block;
+}
+.sv-records {
+  max-height: 105px;
+  overflow: auto;
+}
+.sv-records:empty {
+  display: none;
+}
+.sv-records table {
+  font-size: 11px;
+  border-collapse: collapse;
+}
+.sv-records th,
+.sv-records td {
+  line-height: 19px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--sv-border);
+  user-select: text;
+}
+.sv-records th {
+  position: sticky;
+  top: 0;
+  background: var(--sv-section);
+  font-weight: 500;
+}
+.sv-plot {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.sv-wave {
+  position: absolute;
+  inset: 0;
+}
+.sv-thumb {
+  display: block;
+  width: 100%;
+  height: 70px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 3px auto;
+  cursor: pointer;
+}
+.sv-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sv-grip {
+  height: 4px;
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  cursor: row-resize;
+}
+.sv-split {
+  top: 34px;
+  bottom: 24px;
+  left: calc(var(--sv-side) - 3px);
+  width: 6px;
+  position: absolute;
+  cursor: col-resize;
+  z-index: 2;
+  touch-action: none;
+}
+.sv-split:hover,
+.sv-split:active,
+.sv-grip:hover {
+  background: var(--sv-focus);
+  opacity: 0.65;
+}
+.sv-tags {
+  min-height: 29px;
+  border-bottom: 1px solid var(--sv-border);
+}
+.sv-tags .sv-tag-heading {
+  padding-top: 5px;
+  padding-bottom: 5px;
+  height: 100%;
+}
+.sv-status {
+  height: 24px;
+  flex: none;
+  gap: 14px;
+  padding: 0 9px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-top: 1px solid var(--sv-border);
+  font-size: 11px;
+  color: var(--sv-muted);
+}
+.sv-status-message {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sv-popup,
+.sv-scale-form {
+  position: absolute;
+  z-index: 10;
+  padding: 4px;
+  border: 1px solid var(--vscode-menu-border, var(--sv-border));
+  border-radius: 4px;
+  box-shadow: 0 4px 16px #0005;
+  background: var(--vscode-menu-background, var(--sv-bg));
+  color: var(--vscode-menu-foreground, var(--sv-fg));
+}
+.sv-popup {
+  min-width: min(225px, 95%);
+  max-width: 95%;
+  max-height: 80%;
+  overflow: auto;
+}
+.sv-popup hr {
+  border: 0;
+  border-top: 1px solid var(--sv-border);
+  margin: 4px;
+}
+.sv-menu-option {
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 8px;
+  width: 100%;
+  min-height: 25px;
+  background: transparent;
+  font: inherit;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.sv-menu-option input {
+  pointer-events: none;
+}
+.sv-scale-form {
+  left: var(--sv-side);
+  top: 40px;
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+}
+.sv-scale-form label {
+  display: grid;
+}
+.sv-scale-form input {
+  width: 120px;
+}
+.sv-empty,
+.sv-diagnostic {
+  color: var(--sv-muted);
+  padding: 12px;
+}
+.sv-diagnostic {
+  color: var(--vscode-errorForeground, #ef847a);
+}
+.sv-image-dialog {
+  max-width: 95vw;
+  max-height: 90vh;
+  border: 1px solid var(--sv-border);
+  padding: 6px;
+  background: var(--sv-bg);
+  color: var(--sv-fg);
+}
+.sv-image-dialog img {
+  max-width: 85vw;
+  max-height: 80vh;
+  object-fit: contain;
+}
+.sv-ruler-row {
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+.sv-ruler {
+  min-width: 0;
+  min-height: 0;
+}
+.sv-records table {
+  color: inherit;
+}
+
+.sv-analysis-row .sv-left, .sv-focused .sv-left { padding: 6px 10px; }
+.sv-analysis-row { min-height: 48px; }
+.sv-focused, .sv-focused > .sv-content { height: 100%; min-height: 120px; }
+.sv-body:has(> .sv-focused) { height: 100%; }
