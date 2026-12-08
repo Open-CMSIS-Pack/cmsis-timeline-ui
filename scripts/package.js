@@ -22,8 +22,10 @@ const path = require('node:path');
 const os = require('node:os');
 const { createVSIX } = require('@vscode/vsce');
 const { build, root } = require('./build');
+const { checkTpip, thirdPartyNotices } = require('./tpip');
 
 async function main(example = 'sds-viewer') {
+  await checkTpip(['@vscode/vsce']);
   const artifacts = path.join(root, 'artifacts');
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'timeline-example-vsix-'));
   try {
@@ -34,6 +36,7 @@ async function main(example = 'sds-viewer') {
       fs.copyFile(path.join(project, 'package.json'), path.join(temp, 'package.json')),
       fs.copyFile(path.join(project, 'README.md'), path.join(temp, 'README.md')),
       fs.copyFile(path.join(root, 'LICENSE'), path.join(temp, 'LICENSE.txt')),
+      fs.copyFile(path.join(root, 'TPIP.md'), path.join(temp, 'TPIP.md')),
     ]);
     const dependencies = ['ws'];
     if (example === 'sds-viewer') {
@@ -50,14 +53,7 @@ async function main(example = 'sds-viewer') {
         ].map(file => fs.cp(path.join(root, file), path.join(temp, file))),
       ]);
     }
-    const notices = [];
-    for (const dep of dependencies) {
-      const dir = path.dirname(require.resolve(dep + '/package.json'));
-      const licenses = (await fs.readdir(dir)).filter((name) => /^(licen[sc]e|notice)(\.|$|-)/i.test(name));
-      for (const name of licenses)
-        notices.push(dep + ' — ' + name + '\n\n' + (await fs.readFile(path.join(dir, name), 'utf8')));
-    }
-    await fs.writeFile(path.join(temp, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n'));
+    await fs.writeFile(path.join(temp, 'THIRD_PARTY_NOTICES.txt'), await thirdPartyNotices(dependencies));
     const output = path.join(artifacts, manifest.name + '-' + manifest.version + '.vsix');
     await createVSIX({ cwd: temp, packagePath: output, dependencies: false });
     console.log(output);

@@ -24,6 +24,7 @@
     "media/**",
     "README.md",
     "LICENSE.txt",
+    "TPIP.md",
     "THIRD_PARTY_NOTICES.txt",
     "examples/**",
     "packages/viewer-ui/custom-view.d.ts"

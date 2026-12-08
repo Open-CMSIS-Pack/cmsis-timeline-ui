@@ -200,7 +200,7 @@ Source-defined state statistics can model exceptions with Active or RTX5 with In
 
 ## HTML report integration
 
-Call `writeHtml(destination,assetsDirectory,capture,options?)`. Pass export event state as `options.state`. Optional `modules` (browser JS strings), `narrative,sourceReferences,viewerOptions` configure the report. Embed `viewer.js,viewer.css,codicons/codicon.css,codicons/codicon.ttf,offline-worker.js,report-browser.js`. The UI package supplies GUI assets. The integration supplies writer, launcher and worker. `npm run build:sds-viewer` assembles the report assets in `extensions/sds-viewer/dist`. External hosts can pass a capture directly.
+Call `writeHtml(destination,assetsDirectory,capture,options?)`. Pass export event state as `options.state`. Optional `modules` (browser JS strings), `narrative,sourceReferences,viewerOptions` configure the report. Embed `viewer.js,viewer.css,codicons/codicon.css,codicons/codicon.ttf,offline-worker.js,report-browser.js`. The assets directory must also contain `LICENSE` and `THIRD_PARTY_NOTICES.txt`; the writer embeds their escaped text in an expandable licenses and notices section and fails if either is missing. The UI package supplies GUI assets and these notice files. The integration supplies writer, launcher and worker. `npm run build:sds-viewer` assembles the report assets in `extensions/sds-viewer/dist`. External hosts can pass a capture directly.
 
 To reproduce dedicated rows, pass the signal IDs in the export event state or `options.viewerOptions.waveformRows`. The launcher mounts the embedded viewer with these IDs and carries the current layout into HTML re-exports. [GUI layout API](GuiSpec.md#dedicated-waveform-rows)
 
