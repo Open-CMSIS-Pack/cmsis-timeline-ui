@@ -4,5 +4,5 @@
   "private": true,
   "main": "index.js",
   "type": "commonjs",
-  "dependencies": { "ws": "^8.18.0" }
+  "dependencies": { "ws": "^8.23.1" }
 }
