@@ -434,9 +434,9 @@ Git Logo by [Jason Long](https://bsky.app/profile/jasonlong.me) is licensed unde
 
 ========================================================================
 
-ws 8.18.3
+ws 8.23.1
 Source: https://github.com/websockets/ws
-WebSocket implementation, bundled into both reference VS Code integrations.
+WebSocket implementation, bundled into both local VS Code demos.
 
 ws — LICENSE
 
@@ -463,9 +463,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
 
-yaml 2.9.0
+yaml 2.9.1
 Source: https://github.com/eemeli/yaml
-YAML parser/stringifier, bundled into the reference VS Code integration.
+YAML parser/stringifier, bundled into the local SDS Viewer demo.
 
 yaml — LICENSE
 

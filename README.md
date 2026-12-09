@@ -28,12 +28,12 @@ npm ci
 npm test
 ```
 
-| Example | Local build | Local VSIX |
-| --- | --- | --- |
-| SDS Viewer with recording, comparison and offline report support | `npm run build:sds-viewer` | `npm run package:sds-viewer` |
-| ctrace, Trace Compass and ULINKplus adapters | `npm run build:analyzer-backends` | `npm run package:analyzer-backends` |
+Open the repository root in VS Code, choose a configuration in **Run and Debug** and press **F5**. VS Code builds the selected demo and opens an Extension Development Host.
 
-Both packaging commands write a VSIX to `artifacts/`. See the [backend examples](BackendExampleSpec.md) for source options, integration and verification.
+| F5 configuration | Try it in the new window |
+| --- | --- |
+| **SDS Viewer** | Run **SDS Viewer: Open Gyroscope Example** from the Command Palette to explore a recording. |
+| **Analyzer Backends** | A calling extension in the same host can activate `local.timeline-analyzer-backends` and query a trace or measurement. [API example](extensions/analyzer-backends/README.md) |
 
 ## Specifications
 
@@ -46,6 +46,6 @@ Both packaging commands write a VSIX to `artifacts/`. See the [backend examples]
 
 ## License
 
-[Apache License 2.0](LICENSE). See the [TPIP report](TPIP.md) for third-party components, versions and distribution scope, and [third-party notices](THIRD_PARTY_NOTICES.txt) for their license texts and attribution. The GUI package includes Codicons notices in `dist/THIRD_PARTY_NOTICES.txt`; each example VSIX includes notices for its bundled dependencies at its root. Standalone HTML exports include an expandable licenses and notices section.
+[Apache License 2.0](LICENSE). See the [TPIP report](TPIP.md) for third-party components, versions and distribution scope, and [third-party notices](THIRD_PARTY_NOTICES.txt) for their license texts and attribution. The GUI package includes Codicons notices in `dist/THIRD_PARTY_NOTICES.txt`; the repository-root notices cover the dependencies bundled into the local demos. Standalone HTML exports include an expandable licenses and notices section.
 
-After installing the full dependency set with `npm ci` and reviewing dependency changes, run `npm run tpip` to regenerate the report and notices. `npm run tpip:check` checks that they match the reviewed dependencies; package builds also perform TPIP checks.
+After installing the full dependency set with `npm ci` and reviewing dependency changes, run `npm run tpip` to regenerate the report and notices. `npm run tpip:check` checks that they match the reviewed dependencies; viewer and demo builds also perform TPIP checks.

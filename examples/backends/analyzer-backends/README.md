@@ -1,8 +1,8 @@
 # CMSIS Timeline UI source adapters
 
-These example adapters supply trace and measurement data to CMSIS Timeline UI. In a local checkout, run `npm ci` at the root, then `npm run build:analyzer-backends` to build the example extension or `npm run package:analyzer-backends` to create its VSIX in `artifacts/`.
+These example adapters supply trace and measurement data to CMSIS Timeline UI. Open the repository root in VS Code, run `npm ci`, select **Analyzer Backends** in Run and Debug and press **F5**.
 
-A VS Code host can activate the installed `local.timeline-analyzer-backends` extension and call its `createController(sourceOptions)` method with one of the configurations below. For direct Node integration, create a `BackendController` with this package's entry point as `adapterPath` and the same `sourceOptions`. Share one controller per source. Each `openView()` creates an independent viewer binding on the same worker. The host calls `dispose()` after closing its last view. [Controller API](../../../BackendExampleSpec.md#reference-node-controller)
+A calling extension in the same host can activate `local.timeline-analyzer-backends` and call its `createController(sourceOptions)` method with one of the configurations below. For direct Node integration, create a `BackendController` with this package's entry point as `adapterPath` and the same `sourceOptions`. Share one controller per source. Each `openView()` creates an independent viewer binding on the same worker. The host calls `dispose()` after closing its last view. [Controller API](../../../BackendExampleSpec.md#reference-node-controller)
 
 For interactive HTML, call `controller.call('exportCapture', {})` on a source advertising `exportCapture`. Pass the result to the report writer and supply the current view separately as `options.state`. [Full capture contract](../../../InterfaceSpec.md#create-and-reopen-an-interactive-html-report)
 

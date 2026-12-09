@@ -23,7 +23,16 @@
       "type": "extensionHost",
       "request": "launch",
       "args": ["--extensionDevelopmentPath=${workspaceFolder}/extensions/sds-viewer"],
+      "outFiles": ["${workspaceFolder}/extensions/sds-viewer/dist/**/*.{js,cjs}"],
       "preLaunchTask": "Build SDS Viewer"
+    },
+    {
+      "name": "Analyzer Backends",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}/extensions/analyzer-backends"],
+      "outFiles": ["${workspaceFolder}/extensions/analyzer-backends/dist/**/*.{js,cjs}"],
+      "preLaunchTask": "Build Analyzer Backends"
     }
   ]
 }

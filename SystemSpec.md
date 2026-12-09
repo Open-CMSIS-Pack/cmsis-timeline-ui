@@ -42,7 +42,7 @@ The source adapter owns access, clock conversion and reduction. The worker encod
 | Serve data | Implement Fit, cursor, inspection, XY reduction, binary replies and cancellation. [Backend protocol](InterfaceSpec.md#protocol-reference) |
 | Mount the GUI | Build the sidebar and timeline from the catalogue. Request visible lanes. Verify step pixels, independent replies and shared ranges. [Drawing fixture](GuiSpec.md#two-trace-drawing-example) |
 | Integrate a host | Supply transport, a fresh binding on restoration and native actions as needed. [Mount](GuiSpec.md#mounting-the-browser-viewer) · [Session events](InterfaceSpec.md#session-ui-events) |
-| Extend or export | Advertise optional operations, formats and analysis inputs. Reopen full captures offline. [Registration](InterfaceSpec.md#graph-format-registration) · [Capture](InterfaceSpec.md#create-and-reopen-an-interactive-html-report) · [Distribution build](BackendExampleSpec.md#reconstruction-sequence) |
+| Extend or export | Advertise optional operations, formats and analysis inputs. Reopen full captures offline. [Registration](InterfaceSpec.md#graph-format-registration) · [Capture](InterfaceSpec.md#create-and-reopen-an-interactive-html-report) · [Backend examples](BackendExampleSpec.md#reconstruction-sequence) |
 
 ### Shared viewer objects
 
@@ -58,7 +58,7 @@ Desktop, detached and offline windows share the [presentation API](GuiSpec.md#ap
 - **Offline parity.** Export while zoomed with a hidden stream, then disconnect. Reopen, enable the stream, Fit, inspect, seek through an audio gap, open a frame, render a custom view and follow a measurement link. Compare desktop and report at the same revision.
 - **Audio Info lane.** Open a speech recording and its exported report. Verify that both show the same word intervals and pauses. In each view, select a time slot narrower than one display column and step to the next slot. The marker must land on the same block start in both views, and the background must follow the selected slot across its group. [Speech prompts](BackendExampleSpec.md#sds-speech-prompts) · [Time-slot selection](GuiSpec.md#time-slot-selection)
 
-[GUI acceptance](GuiSpec.md#gui-acceptance) · [Interface acceptance](InterfaceSpec.md#interface-acceptance) · [Distribution checks](BackendExampleSpec.md#package-acceptance)
+[GUI acceptance](GuiSpec.md#gui-acceptance) · [Interface acceptance](InterfaceSpec.md#interface-acceptance) · [Demo checks](BackendExampleSpec.md#demo-acceptance)
 
 ### Open questions
 

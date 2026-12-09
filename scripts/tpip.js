@@ -32,21 +32,17 @@ const components = [
       'The font and CSS are copied unchanged into packages. Standalone HTML rewrites the CSS font URL to embed the unchanged font as a data URL.',
   },
   {
-    name: 'ws', version: '8.18.3', license: 'MIT', dev: true,
+    name: 'ws', version: '8.23.1', license: 'MIT', dev: true,
     repository: 'https://github.com/websockets/ws', licenses: ['LICENSE'],
-    description: 'WebSocket implementation, bundled into both reference VS Code integrations.',
+    description: 'WebSocket implementation, bundled into both local VS Code demos.',
   },
   {
-    name: 'yaml', version: '2.9.0', license: 'ISC', dev: true,
+    name: 'yaml', version: '2.9.1', license: 'ISC', dev: true,
     repository: 'https://github.com/eemeli/yaml', licenses: ['LICENSE'],
-    description: 'YAML parser/stringifier, bundled into the reference VS Code integration.',
+    description: 'YAML parser/stringifier, bundled into the local SDS Viewer demo.',
   },
   {
-    name: '@vscode/vsce', version: '3.9.2', license: 'MIT', dev: true, tool: true,
-    repository: 'https://github.com/microsoft/vsce',
-  },
-  {
-    name: 'esbuild', version: '0.27.7', license: 'MIT', tool: true,
+    name: 'esbuild', version: '0.28.2', license: 'MIT', tool: true,
     repository: 'https://github.com/evanw/esbuild',
   },
 ];
@@ -77,7 +73,7 @@ async function inventory(names = components.map((item) => item.name)) {
     const locked = lock.packages[`node_modules/${item.name}`];
     if (locked?.version !== item.version || locked.license !== item.license)
       throw new Error(`TPIP: review changed lockfile version/license for ${item.name}.`);
-    // npm's dev flag describes installation, not redistribution: ws and yaml ship in examples.
+    // npm's dev flag describes installation: ws and yaml are still bundled in the local demos.
     if (!item.tool && (Object.keys(locked.dependencies || {}).length ||
         Object.keys(locked.optionalDependencies || {}).length ||
         Object.keys(locked.peerDependencies || {}).some((name) => !locked.peerDependenciesMeta?.[name]?.optional)))
@@ -122,22 +118,22 @@ async function report(entries) {
 
 Repository: https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui
 
-Generated for viewer npm package ${viewer.version}, SDS Viewer ${extension.version}, and example analyzer backends ${analyzer.version}.
+Generated for viewer npm package ${viewer.version}, local SDS Viewer demo ${extension.version}, and local analyzer backends demo ${analyzer.version}.
 This inventory covers builds from the root package-lock.json. License texts and copyright notices are reproduced in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
-## Distributed third-party components
+## Third-party components
 
 ${table(entries.filter((item) => !item.tool))}
 
-These are the third-party components supplied in the distributions below. They have no required transitive runtime dependencies in this build. The workspace lists ws and yaml as development dependencies because they serve the examples, but their code is still distributed in the example VSIX files.
+These are the third-party components used by the viewer and reference demos below. They have no required transitive runtime dependencies in this build. The workspace lists ws and yaml as development dependencies because they serve the examples; their code is bundled into the local demo backends. Run the demos with F5 in a VS Code Extension Development Host.
 
-## Distribution scope
+## Distribution and use scope
 
-| Distribution | Third-party content | Notices |
+| Output or use | Third-party content | Notices |
 | --- | --- | --- |
 | Viewer npm archive | Codicons CSS and font | dist/THIRD_PARTY_NOTICES.txt; project license in dist/LICENSE |
-| SDS Viewer VSIX | Codicons CSS/font; bundled ws and yaml JavaScript | THIRD_PARTY_NOTICES.txt; project license in LICENSE.txt |
-| Example analyzer backends VSIX | Bundled ws JavaScript | THIRD_PARTY_NOTICES.txt; project license in LICENSE.txt |
+| Local SDS Viewer demo | Codicons CSS/font; bundled ws and yaml JavaScript | Repository-root THIRD_PARTY_NOTICES.txt and LICENSE; Codicons notices for HTML export in extensions/sds-viewer/dist/THIRD_PARTY_NOTICES.txt |
+| Local analyzer backends demo | Bundled ws JavaScript | Repository-root THIRD_PARTY_NOTICES.txt and LICENSE |
 | Standalone HTML export | Codicons CSS and embedded font | Embedded, expandable licenses and third-party notices section |
 | Source checkout / reference backends | Dependencies installed separately with npm | Root THIRD_PARTY_NOTICES.txt for the root-lock versions |
 
@@ -145,18 +141,18 @@ Codicons is by Microsoft Corporation and contributors. Its upstream LICENSE incl
 
 The optional ws peers bufferutil and utf-8-validate are not installed by the root lockfile and are external to the bundles. They are not supplied in these artifacts. Node.js and VS Code are host prerequisites, not included in the packages. Independently installing the example backend manifests can resolve different versions; this report must be reassessed for those installations. Third-party custom view modules or user-supplied recordings require their own provenance and notices.
 
-## Build and packaging tools
+## Build tools
 
 ${table(entries.filter((item) => item.tool))}
 
-These direct build tools are not shipped as tools in the viewer, VSIX or HTML. esbuild is a workspace dependency so that the viewer can be built with npm ci --omit=dev. Their transitive and platform-specific dependencies are recorded in package-lock.json; this section is not a complete inventory or approval record for the development environment.
+esbuild bundles the viewer and local demos. It is a workspace dependency so that the viewer can be built with npm ci --omit=dev; the generated viewer package and HTML exports do not include the build tool. Its transitive and platform-specific dependencies are recorded in package-lock.json; this section is not a complete inventory or approval record for the development environment.
 
 ## Maintenance
 
 1. Install the locked dependencies with npm ci.
 2. When dependencies change, review the exact installed upstream license files, copyright notices, asset exceptions and distribution scope. Update the reviewed versions and metadata in scripts/tpip.js; include any new transitive or bundled components.
-3. Run npm run tpip to regenerate this report and THIRD_PARTY_NOTICES.txt. Run npm run tpip:check to check the full inventory and license texts. These commands require the full npm ci installation. Each package build checks the report and the installed components it uses; the viewer-only build continues to support npm ci --omit=dev.
-4. Run npm run package, npm run package:sds-viewer and npm run package:analyzer-backends, then inspect their contents and an HTML export. Preserve the supplied notices when redistributing the viewer assets. Review any new delivery path or externally supplied module separately.
+3. Run npm run tpip to regenerate this report and THIRD_PARTY_NOTICES.txt. Run npm run tpip:check to check the full inventory and license texts. These commands require the full npm ci installation. Each viewer or demo build checks the report and the installed components it uses; the viewer-only build continues to support npm ci --omit=dev.
+4. Run npm run package, npm run build:sds-viewer and npm run build:analyzer-backends, then inspect the viewer archive, demo bundles and an HTML export. Preserve the supplied notices when redistributing viewer assets or demo code. Review any new delivery path or externally supplied module separately.
 
 This report documents the technical inventory and attribution. Project-specific internal TPIP approvals are maintained separately and are not asserted by this report.
 `;

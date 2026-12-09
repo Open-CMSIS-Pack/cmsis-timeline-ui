@@ -10,7 +10,7 @@ The SDS Viewer extension, source adapters and offline reports are local developm
 | 2. Recording reader | Implement discovery, decoding, indexing and clock mapping. Verify [SDS bytes to pixels](#sds-bytes-to-pixels). |
 | 3. Desktop host | Mount the SDS profile, wire commands and serializer, persist per-view state. [Extension API](#desktop-extension-api) |
 | 4. Other sources | Add [recording comparison](#recording-comparison) and [trace/measurement adapters](#other-source-adapters). Compare live queries with full captures where supported. |
-| 5. Distribution | Reopen [HTML reports](#html-report-integration) offline. Build and verify the VSIX against the [package checks](#package-acceptance). |
+| 5. Verification | Reopen [HTML reports](#html-report-integration) offline and run the [demo checks](#demo-acceptance) in the Extension Development Host. |
 
 ## SDS Viewer desktop implementation
 
@@ -23,9 +23,11 @@ Target VS Code `^1.104.0`, extension ID `local.sds-viewer`. Contribute the Recor
 | Viewer | Browser/webview | `viewer.js,media-client.js`, viewer CSS and Codicons (stylesheet and font). Include registered views. |
 | Report | Standalone HTML | Same viewer, `report-browser.js,offline-worker.js`, embedded assets and capture. |
 
-Use Node.js 22 at the repository root. Run `npm ci` to install dependencies and `npm test` to run the suite. For development, `npm run build:sds-viewer` builds the desktop and browser assets into `extensions/sds-viewer/dist`. F5 starts a VS Code Extension Development Host with the example loaded.
+Use Node.js 22 at the repository root. Run `npm ci` to install dependencies and `npm test` to run the suite. In VS Code, select **SDS Viewer** in Run and Debug and press **F5**. The launch task builds the desktop and browser assets into `extensions/sds-viewer/dist` before opening an Extension Development Host.
 
-Run `npm run package:sds-viewer` to build the installable SDS Viewer VSIX in `artifacts/`. Install it with `code --install-extension <path-to-vsix>`. On macOS, run `node scripts/verify-vsix.js` to check it in an isolated VS Code profile. [GUI package build and installation](README.md#build-and-install-the-npm-package)
+The repository-root [third-party notices](THIRD_PARTY_NOTICES.txt) cover the dependencies bundled into the local demos. Preserve these notices if redistributing demo code. The [TPIP report](TPIP.md) records dependency versions and the scope of each output.
+
+On macOS, run `node scripts/verify-demo.js sds-viewer` to check the demo in an isolated VS Code profile. [GUI package build and installation](README.md#build-and-install-the-npm-package)
 
 ### Desktop extension API
 
@@ -187,7 +189,7 @@ Return `null` before all inputs. Otherwise return `{streamId,time,end,size:null,
 
 ## Other source adapters
 
-The trace and measurement adapters live in `examples/backends/analyzer-backends`. For VS Code development, run `npm run build:analyzer-backends` or create an installable VSIX with `npm run package:analyzer-backends`. The extension ID is `local.timeline-analyzer-backends`. Its `createController(sourceOptions)` API returns a controller for the requested source. The host opens viewer bindings on the controller and calls `dispose()` after its last view closes. Select the adapter with `sourceOptions.kind`.
+The trace and measurement adapters live in `examples/backends/analyzer-backends`. Select **Analyzer Backends** in Run and Debug and press **F5**. The extension ID is `local.timeline-analyzer-backends`. Its `createController(sourceOptions)` API returns a controller for the requested source. The host opens viewer bindings on the controller and calls `dispose()` after its last view closes. Select the adapter with `sourceOptions.kind`.
 
 | Adapter and options | Source mapping |
 | --- | --- |
@@ -274,9 +276,9 @@ With 1 ms per column, use audio samples at 0, 1 and 6 ms. Blocks cover `[0,2)` a
 
 For a 1 kHz audio stream starting at 5 ms, use two two-frame prompt clips, `one` and `two`, with a 2 ms pause before, between and after them. The shared Info row must show `one` over `[7,9)` ms and `two` over `[11,13)` ms. Query the gap and repeat after HTML export. Both workers must return time slots for the recorded audio and no word in the gap. [SDS integration test](examples/backends/sds-backend/test/recording.test.js)
 
-### Package acceptance
+### Demo acceptance
 
-- Run the [common integration checks](SystemSpec.md#integration-checks) against the installed extension, including a detached media view.
+- Run the [common integration checks](SystemSpec.md#integration-checks) in the Extension Development Host, including a detached media view.
 - Open staggered streams and one invalid stream. Hide a stream and verify the origin holds. Inspect co-timed and sampled blocks. Navigate across streams, Fit through an interval tag’s end and create an empty tag file.
 - Compare inside a block, before the first input and at tied times. Check desktop/HTML field values, provenance and aligned/original times, including hidden inputs. Before all inputs both return null. Navigate by actual acquisition starts.
 - In the offline parity check, read across a PCM gap. Decode a packed YUV444 pixel with `stride_bytes:4` and payload `8C 05 FA FA`. Desktop and offline full-frame reads must yield RGB `(202,15,96)`.

@@ -41,5 +41,5 @@ exports.run = async () => {
     await controller.dispose();
   }
   await fs.writeFile(path.join(process.env.TIMELINE_SMOKE_ROOT, 'result.txt'),
-    'Installed analyzer VSIX activated and queried the bundled measurement worker.');
+    'Analyzer Backends activated and queried the bundled measurement worker.');
 };

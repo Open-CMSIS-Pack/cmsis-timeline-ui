@@ -15,12 +15,5 @@
     "vscode": "^1.104.0"
   },
   "main": "./dist/extension.js",
-  "files": [
-    "dist/**",
-    "README.md",
-    "LICENSE.txt",
-    "TPIP.md",
-    "THIRD_PARTY_NOTICES.txt"
-  ],
   "activationEvents": []
 }
