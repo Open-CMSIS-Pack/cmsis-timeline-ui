@@ -2,6 +2,7 @@
   "name": "cmsis-timeline-ui-workspace",
   "private": true,
   "description": "Build tools and development examples for CMSIS Timeline UI",
+  "license": "Apache-2.0",
   "scripts": {
     "build": "node scripts/build-viewer-ui.js",
     "package": "node scripts/build-viewer-ui.js --pack",
@@ -24,6 +25,5 @@
     "@vscode/vsce@4.1.1": {
       "minimatch": "11.0.12"
     }
-  },
-  "license": "Apache-2.0"
+  }
 }
