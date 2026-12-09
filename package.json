@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "@vscode/vsce": "3.9.2",
-    "ws": "8.18.3",
+    "ws": "8.23.1",
     "yaml": "2.9.0"
   },
   "license": "Apache-2.0"
