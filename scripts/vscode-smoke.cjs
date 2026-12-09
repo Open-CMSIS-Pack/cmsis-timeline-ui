@@ -24,7 +24,7 @@ const assert = require('node:assert/strict');
 function ready(view) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(
-      () => reject(new Error('Installed webview did not register with the worker')),
+      () => reject(new Error('Webview did not register with the worker')),
       18000,
     );
     view.whenReady.then((ok) => {
@@ -34,7 +34,7 @@ function ready(view) {
     });
   });
 }
-// Run inside a real webview using the installed VSIX's browser bundle.
+// Run inside a real webview using the demo's browser bundle.
 function checkObjectLifecycle() {
   const check = (ok, message) => { if (!ok) throw Error(message); };
   const root = document.getElementById('viewer');
@@ -293,10 +293,10 @@ async function checkMovingCursor(view) {
   }
 }
 
-// Exercise the packaged GUI over a real worker socket and observe input at the source.
+// Exercise the GUI over a real worker socket and observe input at the source.
 async function verifySocketNavigation(extension) {
-  const { BackendController } = require('./viewer-backend');
-  const controller = new BackendController({ adapterPath: require.resolve('./viewer-backend/fixtures/source.cjs'),
+  const { BackendController } = require('../examples/backends/viewer-backend');
+  const controller = new BackendController({ adapterPath: require.resolve('../examples/backends/viewer-backend/fixtures/source.cjs'),
     sourceOptions: { holdPointerId: 17 } });
   const assets = vscode.Uri.joinPath(extension.extensionUri, 'dist');
   const binding = await controller.openView();
@@ -375,6 +375,14 @@ exports.run = async () => {
   assert.ok(extension);
   await verifySocketNavigation(extension);
   const api = await extension.activate();
+  const gyro = await vscode.commands.executeCommand('sdsViewer.openGyroExample');
+  try {
+    await ready(gyro);
+    const catalogue = await gyro.controller.getCatalogue(gyro.descriptor.token);
+    assert.ok(catalogue.streams.some(stream => stream.id === 'Gyroscope'));
+  } finally {
+    gyro.panel.dispose();
+  }
   const a = await api.openRecording(recording);
   await ready(a);
   const b = await api.openRecording(recording);
@@ -437,7 +445,7 @@ exports.run = async () => {
     );
     await fs.writeFile(
       path.join(root, 'result.txt'),
-      'Installed VSIX passed GUI lifecycle checks. Of 32 mouse moves, only the first reached the wire while the worker was busy and only the last followed. Exact cursor labels were painted during motion. Wheel and export used the session WebSocket with zero VS Code webview messages. Two recording webviews registered, the separate signal window received its assigned signal, both media windows displayed the RGB565 frame and the evidence report was exported.',
+      'SDS Viewer passed GUI lifecycle checks. Of 32 mouse moves, only the first reached the wire while the worker was busy and only the last followed. Exact cursor labels were painted during motion. Wheel and export used the session WebSocket with zero VS Code webview messages. Two recording webviews registered, the separate signal window received its assigned signal, both media windows displayed the RGB565 frame and the evidence report was exported.',
     );
   } finally {
     b.dispose();

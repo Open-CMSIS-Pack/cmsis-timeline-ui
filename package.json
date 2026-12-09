@@ -2,23 +2,20 @@
   "name": "cmsis-timeline-ui-workspace",
   "private": true,
   "description": "Build tools and development examples for CMSIS Timeline UI",
+  "license": "Apache-2.0",
   "scripts": {
     "build": "node scripts/build-viewer-ui.js",
     "package": "node scripts/build-viewer-ui.js --pack",
     "test": "node --test",
     "build:sds-viewer": "node scripts/build.js sds-viewer",
-    "package:sds-viewer": "node scripts/package.js sds-viewer",
-    "build:analyzer-backends": "node scripts/build.js analyzer-backends",
-    "package:analyzer-backends": "node scripts/package.js analyzer-backends"
+    "build:analyzer-backends": "node scripts/build.js analyzer-backends"
   },
   "dependencies": {
     "@vscode/codicons": "0.0.45",
-    "esbuild": "0.27.7"
+    "esbuild": "0.28.2"
   },
   "devDependencies": {
-    "@vscode/vsce": "3.9.2",
     "ws": "8.23.1",
-    "yaml": "2.9.0"
-  },
-  "license": "Apache-2.0"
+    "yaml": "2.9.1"
+  }
 }
