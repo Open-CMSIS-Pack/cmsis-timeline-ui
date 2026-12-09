@@ -354,10 +354,7 @@ function activate(context) {
     if (!host.lastActive) throw new Error('Open an SDS recording first.');
     return host.lastActive;
   };
-  const examplesRoot = context.extensionMode === vscode.ExtensionMode.Production
-    ? vscode.Uri.joinPath(context.extensionUri, 'examples')
-    : vscode.Uri.joinPath(context.extensionUri, '..', '..', 'examples');
-  const gyroscope = vscode.Uri.joinPath(examplesRoot, 'gyroscope');
+  const gyroscope = vscode.Uri.joinPath(context.extensionUri, '..', '..', 'examples', 'gyroscope');
   command('sdsViewer.openGyroExample', async () => {
     const directory = path.join(context.globalStorageUri.fsPath, 'examples', 'gyroscope');
     await fs.mkdir(directory, {recursive:true});

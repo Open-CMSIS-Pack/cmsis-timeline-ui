@@ -28,12 +28,12 @@ npm ci
 npm test
 ```
 
-| Example | Local build | Local VSIX |
-| --- | --- | --- |
-| SDS Viewer with recording, comparison and offline report support | `npm run build:sds-viewer` | `npm run package:sds-viewer` |
-| ctrace, Trace Compass and ULINKplus adapters | `npm run build:analyzer-backends` | `npm run package:analyzer-backends` |
+Open the repository root in VS Code, choose a configuration in **Run and Debug** and press **F5**. VS Code builds the selected demo and opens an Extension Development Host.
 
-Both packaging commands write a VSIX to `artifacts/`. See the [backend examples](BackendExampleSpec.md) for source options, integration and verification.
+| F5 configuration | Try it in the new window |
+| --- | --- |
+| **SDS Viewer** | Run **SDS Viewer: Open Gyroscope Example** from the Command Palette to explore a recording. |
+| **Analyzer Backends** | A calling extension in the same host can activate `local.timeline-analyzer-backends` and query a trace or measurement. [API example](extensions/analyzer-backends/README.md) |
 
 ## Specifications
 

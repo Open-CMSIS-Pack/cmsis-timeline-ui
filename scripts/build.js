@@ -24,12 +24,12 @@ const { buildViewerUi } = require('./build-viewer-ui');
 
 const root = path.join(__dirname, '..');
 
-async function build(example = 'sds-viewer', destination) {
+async function build(example = 'sds-viewer') {
   if (!['sds-viewer', 'analyzer-backends'].includes(example))
     throw new Error('Unknown example extension: ' + example);
 
   const project = path.join(root, 'extensions', example);
-  const out = destination || path.join(project, 'dist');
+  const out = path.join(project, 'dist');
   await fs.mkdir(out, { recursive: true });
   const bundle = (entry, filename, platform) =>
     esbuild.build({
@@ -40,6 +40,7 @@ async function build(example = 'sds-viewer', destination) {
       target: platform === 'node' ? 'node20' : 'chrome120',
       external: platform === 'node' ? ['vscode', 'bufferutil', 'utf-8-validate'] : [],
       outfile: path.join(out, filename),
+      sourcemap: platform === 'node',
       legalComments: 'eof',
       logLevel: 'warning',
     });
@@ -69,4 +70,4 @@ if (require.main === module)
     console.error(err);
     process.exitCode = 1;
   });
-module.exports = { build, root };
+module.exports = { build };

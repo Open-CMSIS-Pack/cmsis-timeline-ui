@@ -17,15 +17,15 @@
 
 'use strict';
 
-// Runs against the installed package in a separate VS Code profile on macOS.
+// Builds and runs the demo in an isolated Extension Development Host.
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const { promisify } = require('node:util');
 const exec = promisify(require('node:child_process').execFile);
+const { build } = require('./build');
 
-async function prepareSdsRecording(recording, harness) {
-  await fs.symlink(path.resolve(__dirname, '../examples/backends/viewer-backend'), path.join(harness, 'viewer-backend'), 'dir');
+async function prepareSdsRecording(recording) {
   await fs.writeFile(
     path.join(recording, 'fixture.sdsio.yml'),
     'sdsio:\n  streams:\n    - name: Signal\n    - name: Cam\n      display: hide\n',
@@ -53,54 +53,33 @@ async function prepareSdsRecording(recording, harness) {
 }
 
 async function main() {
-  const analyzer = process.argv[2] === '--analyzer-backends';
-  const example = analyzer ? 'analyzer-backends' : 'sds-viewer';
-  const manifest = require('../extensions/' + example + '/package.json');
-  const suite = analyzer ? 'vscode-analyzer-smoke.cjs' : 'vscode-smoke.cjs';
-  const archive = path.resolve(process.argv[analyzer ? 3 : 2] ||
-    path.join(__dirname, '..', 'artifacts', manifest.name + '-' + manifest.version + '.vsix'));
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'timeline-vsix-check-'));
+  const example = process.argv[2] || 'sds-viewer';
+  const project = await build(example);
+  const suite = example === 'analyzer-backends' ? 'vscode-analyzer-smoke.cjs' : 'vscode-smoke.cjs';
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'timeline-demo-check-'));
   const user = path.join(temp, 'profile'),
     extensions = path.join(temp, 'extensions'),
     recording = path.join(temp, 'data');
-  const harness = path.join(temp, 'harness');
-  const args = ['--user-data-dir', user, '--extensions-dir', extensions];
   try {
     await fs.mkdir(recording);
-    await fs.mkdir(harness);
-    if (!analyzer) await prepareSdsRecording(recording, harness);
-    await fs.writeFile(
-      path.join(harness, 'package.json'),
-      JSON.stringify({
-        name: 'timeline-smoke-runner',
-        publisher: 'local',
-        version: '0.0.1',
-        engines: { vscode: '^1.104.0' },
-        main: './entry.js',
-      }),
-    );
-    await fs.writeFile(path.join(harness, 'entry.js'), 'exports.activate = () => {};');
-    await fs.copyFile(path.join(__dirname, suite), path.join(harness, 'suite.cjs'));
+    if (example === 'sds-viewer') await prepareSdsRecording(recording);
     const env = { ...process.env, TIMELINE_SMOKE_ROOT: temp };
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.VSCODE_IPC_HOOK_CLI;
-    await exec(process.env.CODE_CLI || 'code', [...args, '--install-extension', archive, '--force'], {
-      env,
-      timeout: 60000,
-    });
     const defaultApp = '/Applications/Visual Studio Code.app/Contents/MacOS/Code';
     await exec(
       process.env.VSCODE_EXECUTABLE_PATH || defaultApp,
       [
-        ...args,
+        '--user-data-dir', user,
+        '--extensions-dir', extensions,
         '--disable-workspace-trust',
         '--skip-welcome',
         '--skip-release-notes',
         '--disable-updates',
         '--disable-telemetry',
         '--disable-gpu',
-        '--extensionDevelopmentPath=' + harness,
-        '--extensionTestsPath=' + path.join(harness, 'suite.cjs'),
+        '--extensionDevelopmentPath=' + project,
+        '--extensionTestsPath=' + path.join(__dirname, suite),
         recording,
       ],
       {
