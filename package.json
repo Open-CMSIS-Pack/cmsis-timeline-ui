@@ -13,12 +13,12 @@
   },
   "dependencies": {
     "@vscode/codicons": "0.0.45",
-    "esbuild": "0.27.7"
+    "esbuild": "0.28.2"
   },
   "devDependencies": {
     "@vscode/vsce": "4.1.1",
     "ws": "8.23.1",
-    "yaml": "2.9.0"
+    "yaml": "2.9.1"
   },
   "license": "Apache-2.0"
 }
