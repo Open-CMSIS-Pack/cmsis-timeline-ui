@@ -21,12 +21,16 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const esbuild = require('esbuild');
 const { buildViewerUi } = require('./build-viewer-ui');
+const { checkTpip } = require('./tpip');
 
 const root = path.join(__dirname, '..');
 
 async function build(example = 'sds-viewer') {
   if (!['sds-viewer', 'analyzer-backends'].includes(example))
     throw new Error('Unknown example extension: ' + example);
+
+  await checkTpip(example === 'sds-viewer'
+    ? ['@vscode/codicons', 'ws', 'yaml', 'esbuild'] : ['ws', 'esbuild']);
 
   const project = path.join(root, 'extensions', example);
   const out = path.join(project, 'dist');

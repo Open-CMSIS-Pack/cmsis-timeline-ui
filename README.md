@@ -46,4 +46,6 @@ Open the repository root in VS Code, choose a configuration in **Run and Debug**
 
 ## License
 
-[Apache License 2.0](LICENSE). The GUI package includes the Codicons licenses in `dist/THIRD_PARTY_NOTICES.txt`.
+[Apache License 2.0](LICENSE). See the [TPIP report](TPIP.md) for third-party components, versions and distribution scope, and [third-party notices](THIRD_PARTY_NOTICES.txt) for their license texts and attribution. The GUI package includes Codicons notices in `dist/THIRD_PARTY_NOTICES.txt`; the repository-root notices cover the dependencies bundled into the local demos. Standalone HTML exports include an expandable licenses and notices section.
+
+After installing the full dependency set with `npm ci` and reviewing dependency changes, run `npm run tpip` to regenerate the report and notices. `npm run tpip:check` checks that they match the reviewed dependencies; viewer and demo builds also perform TPIP checks.

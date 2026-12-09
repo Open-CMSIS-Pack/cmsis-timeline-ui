@@ -25,6 +25,8 @@ Target VS Code `^1.104.0`, extension ID `local.sds-viewer`. Contribute the Recor
 
 Use Node.js 22 at the repository root. Run `npm ci` to install dependencies and `npm test` to run the suite. In VS Code, select **SDS Viewer** in Run and Debug and press **F5**. The launch task builds the desktop and browser assets into `extensions/sds-viewer/dist` before opening an Extension Development Host.
 
+The repository-root [third-party notices](THIRD_PARTY_NOTICES.txt) cover the dependencies bundled into the local demos. Preserve these notices if redistributing demo code. The [TPIP report](TPIP.md) records dependency versions and the scope of each output.
+
 On macOS, run `node scripts/verify-demo.js sds-viewer` to check the demo in an isolated VS Code profile. [GUI package build and installation](README.md#build-and-install-the-npm-package)
 
 ### Desktop extension API
@@ -200,7 +202,7 @@ Source-defined state statistics can model exceptions with Active or RTX5 with In
 
 ## HTML report integration
 
-Call `writeHtml(destination,assetsDirectory,capture,options?)`. Pass export event state as `options.state`. Optional `modules` (browser JS strings), `narrative,sourceReferences,viewerOptions` configure the report. Embed `viewer.js,viewer.css,codicons/codicon.css,codicons/codicon.ttf,offline-worker.js,report-browser.js`. The UI package supplies GUI assets. The integration supplies writer, launcher and worker. `npm run build:sds-viewer` assembles the report assets in `extensions/sds-viewer/dist`. External hosts can pass a capture directly.
+Call `writeHtml(destination,assetsDirectory,capture,options?)`. Pass export event state as `options.state`. Optional `modules` (browser JS strings), `narrative,sourceReferences,viewerOptions` configure the report. Embed `viewer.js,viewer.css,codicons/codicon.css,codicons/codicon.ttf,offline-worker.js,report-browser.js`. The assets directory must also contain `LICENSE` and `THIRD_PARTY_NOTICES.txt`; the writer embeds their escaped text in an expandable licenses and notices section and fails if either is missing. The UI package supplies GUI assets and these notice files. The integration supplies writer, launcher and worker. `npm run build:sds-viewer` assembles the report assets in `extensions/sds-viewer/dist`. External hosts can pass a capture directly.
 
 To reproduce dedicated rows, pass the signal IDs in the export event state or `options.viewerOptions.waveformRows`. The launcher mounts the embedded viewer with these IDs and carries the current layout into HTML re-exports. [GUI layout API](GuiSpec.md#dedicated-waveform-rows)
 

@@ -7,6 +7,8 @@
     "build": "node scripts/build-viewer-ui.js",
     "package": "node scripts/build-viewer-ui.js --pack",
     "test": "node --test",
+    "tpip": "node scripts/tpip.js",
+    "tpip:check": "node scripts/tpip.js --check",
     "build:sds-viewer": "node scripts/build.js sds-viewer",
     "build:analyzer-backends": "node scripts/build.js analyzer-backends"
   },

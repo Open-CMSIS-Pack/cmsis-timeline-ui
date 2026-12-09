@@ -97,13 +97,15 @@ function reportArticle(summary, narrative, sourceReferences = []) {
 }
 
 async function writeHtml(destination, assets, capture, options = {}) {
-  const [css, ui, worker, launcher, fontCss, font] = await Promise.all([
+  const [css, ui, worker, launcher, fontCss, font, license, notices] = await Promise.all([
     fs.readFile(path.join(assets, 'viewer.css'), 'utf8'),
     fs.readFile(path.join(assets, 'viewer.js'), 'utf8'),
     fs.readFile(path.join(assets, 'offline-worker.js'), 'utf8'),
     fs.readFile(path.join(assets, 'report-browser.js'), 'utf8'),
     fs.readFile(path.join(assets, 'codicons/codicon.css'), 'utf8'),
     fs.readFile(path.join(assets, 'codicons/codicon.ttf')),
+    fs.readFile(path.join(assets, 'LICENSE'), 'utf8'),
+    fs.readFile(path.join(assets, 'THIRD_PARTY_NOTICES.txt'), 'utf8'),
   ]);
   const icons = fontCss.replace(
     /url\([^)]*codicon\.ttf[^)]*\)/g,
@@ -114,7 +116,8 @@ async function writeHtml(destination, assets, capture, options = {}) {
   const article = options.narrative
     ? reportArticle(evidence(capture), options.narrative, options.sourceReferences)
     : '';
-  const prefix = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; worker-src blob:; connect-src 'none'"><title>${escapeHtml(title)}</title><style>${icons}\n${css}\nhtml,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#1e1e1e;color:#eee;font-family:system-ui,sans-serif}#viewer{min-height:0;flex:1}#analysis{max-height:40vh;overflow:auto;padding:.6rem 1rem}#analysis p{white-space:pre-line}#analysis td,#analysis th{padding:.25em .7em;text-align:left}#analysis a{color:#77baff}</style></head><body>${article}<main id="viewer"></main><script type="application/json" id="capture">`;
+  const licenses = `<details id="licenses"><summary>Licenses and third-party notices</summary><h2>Project license</h2><pre id="project-license">${escapeHtml(license)}</pre><h2>Third-party notices</h2><pre id="third-party-notices">${escapeHtml(notices)}</pre></details>`;
+  const prefix = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; worker-src blob:; connect-src 'none'"><title>${escapeHtml(title)}</title><style>${icons}\n${css}\nhtml,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#1e1e1e;color:#eee;font-family:system-ui,sans-serif}#viewer{min-height:0;flex:1}#analysis,#licenses{max-height:40vh;overflow:auto;padding:.6rem 1rem}#licenses pre{white-space:pre-wrap;overflow-wrap:anywhere}#analysis p{white-space:pre-line}#analysis td,#analysis th{padding:.25em .7em;text-align:left}#analysis a{color:#77baff}</style></head><body>${article}<main id="viewer"></main>${licenses}<script type="application/json" id="capture">`;
   const suffix = `</script><script type="application/json" id="backend">${scriptJson(worker)}</script><script>${ui.replace(/<\/script/gi, '<\\/script')}</script>${viewScripts(options.modules)}<script>${launcher.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
   async function* page() {
     yield prefix;

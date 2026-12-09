@@ -21,12 +21,14 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const esbuild = require('esbuild');
+const { checkTpip, thirdPartyNotices } = require('./tpip');
 
 const root = path.join(__dirname, '..');
 const project = path.join(root, 'packages', 'viewer-ui');
 const codicons = path.dirname(require.resolve('@vscode/codicons/package.json'));
 
 async function buildViewerUi(out) {
+  await checkTpip(['@vscode/codicons', 'esbuild']);
   const iconOut = path.join(out, 'codicons');
   await fs.mkdir(iconOut, { recursive: true });
   await Promise.all([
@@ -41,6 +43,9 @@ async function buildViewerUi(out) {
       logLevel: 'warning',
     }),
     fs.copyFile(path.join(project, 'viewer.css'), path.join(out, 'viewer.css')),
+    fs.copyFile(path.join(root, 'LICENSE'), path.join(out, 'LICENSE')),
+    thirdPartyNotices(['@vscode/codicons']).then((notices) =>
+      fs.writeFile(path.join(out, 'THIRD_PARTY_NOTICES.txt'), notices)),
     ...['codicon.ttf', 'codicon.css'].map((file) =>
       fs.copyFile(path.join(codicons, 'dist', file), path.join(iconOut, file)),
     ),
@@ -50,16 +55,6 @@ async function buildViewerUi(out) {
 async function main() {
   const out = path.join(project, 'dist');
   await buildViewerUi(out);
-  const notices = await Promise.all(
-    ['LICENSE', 'LICENSE-CODE'].map(async (file) => {
-      const license = await fs.readFile(path.join(codicons, file), 'utf8');
-      return `@vscode/codicons — ${file}\n\n${license}`;
-    }),
-  );
-  await Promise.all([
-    fs.copyFile(path.join(root, 'LICENSE'), path.join(out, 'LICENSE')),
-    fs.writeFile(path.join(out, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n\n')),
-  ]);
 
   if (process.argv.includes('--pack')) {
     const artifacts = path.join(root, 'artifacts');

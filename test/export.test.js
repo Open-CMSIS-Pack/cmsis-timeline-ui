@@ -21,7 +21,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const { writeTables, table, evidence } = require('../examples/integrations/viewer-report');
+const { writeHtml, writeTables, table, evidence } = require('../examples/integrations/viewer-report');
 const { Viewer } = require('../packages/viewer-ui');
 const capture = {
   label: '3',
@@ -47,6 +47,46 @@ const capture = {
     },
   ],
 };
+test('standalone HTML preserves full licenses as readable, escaped notices', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sds-html-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const assets = path.join(dir, 'assets');
+  await fs.mkdir(path.join(assets, 'codicons'), { recursive: true });
+  const codicons = path.dirname(require.resolve('@vscode/codicons/package.json'));
+  const license = await fs.readFile(path.join(__dirname, '../LICENSE'), 'utf8');
+  const notices = (await Promise.all(
+    ['LICENSE', 'LICENSE-CODE'].map((file) => fs.readFile(path.join(codicons, file), 'utf8')),
+  )).join('\n\n') + '\nAttribution: <Example & Co> "quoted"\n</pre><script>unsafe()</script>';
+  const files = {
+    'viewer.css': '', 'viewer.js': '', 'offline-worker.js': '', 'report-browser.js': '',
+    'codicons/codicon.css': '@font-face{src:url(codicon.ttf)}',
+    'codicons/codicon.ttf': Buffer.from('font'),
+    LICENSE: license, 'THIRD_PARTY_NOTICES.txt': notices,
+  };
+  await Promise.all(Object.entries(files).map(([file, content]) =>
+    fs.writeFile(path.join(assets, file), content),
+  ));
+  const target = path.join(dir, 'trace.html');
+  await writeHtml(target, assets, capture);
+  const html = await fs.readFile(target, 'utf8');
+  assert.match(html, /<details id="licenses"><summary>Licenses and third-party notices<\/summary>/);
+  const textContent = (id) => {
+    const text = html.match(new RegExp(`<pre id="${id}">([^]*?)<\\/pre>`))[1];
+    return text.replace(/&(lt|gt|amp|quot|#39);/g, (_, entity) =>
+      ({ lt: '<', gt: '>', amp: '&', quot: '"', '#39': "'" })[entity],
+    );
+  };
+  assert.equal(textContent('project-license'), license);
+  assert.equal(textContent('third-party-notices'), notices);
+  assert.ok(!html.includes('<script>unsafe()</script>'));
+  assert.match(html, /Git Logo by/);
+  assert.match(html, /MIT License/);
+
+  await fs.unlink(path.join(assets, 'THIRD_PARTY_NOTICES.txt'));
+  await assert.rejects(writeHtml(target, assets, capture), { code: 'ENOENT' });
+  assert.equal(await fs.readFile(target, 'utf8'), html, 'failed export preserves the prior report');
+});
+
 test('measurement export filters by signal and time and quotes text fields', () => {
   assert.equal(
     table(capture, { format: 'csv', signalIds: ['x'], start: 1 }),
