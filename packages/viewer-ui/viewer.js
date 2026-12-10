@@ -55,6 +55,8 @@
   const defaultActions = ['in', 'out', 'fit', 'end'];
   const overlaySelection = value => new Set(Array.isArray(value) ? value.filter(id => typeof id === 'string' && id) : []);
   const finite = Number.isFinite;
+  // Routes hold a request ID, retryRead for a pending retry, or null for a terminal failure.
+  const retryRead = Symbol('retry viewport read');
   const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
   const timeUnits = { ns: 1, us: 1e3, µs: 1e3, ms: 1e6, s: 1e9 };
 
@@ -263,13 +265,19 @@
   function clippingFlagsAt(bound, a, flagsA, b, flagsB) {
     return (bound === a ? flagsA : 0) | (bound === b ? flagsB : 0);
   }
+  function rasterPosition(block, column, start, dt) {
+    // Work in display columns so a large absolute timestamp cannot swallow a pixel boundary.
+    const position = (block.t0 - start) / dt + column * (block.dt / dt);
+    const nearest = Math.round(position);
+    return Math.abs(position - nearest) <= 1e-9 ? nearest : position;
+  }
   function projectedPoints(block, start, dt, steps = false) {
     const points = [];
     for (const p of block.points) {
       const carry = p.x === -1;
       if (carry && !steps) continue;
-      const x = carry ? Math.floor((block.t0 - start) / dt + 1e-9) - 1
-        : Math.floor((block.t0 + p.x * block.dt - start) / dt + 1e-9);
+      const x = carry ? Math.floor(rasterPosition(block, 0, start, dt)) - 1
+        : Math.floor(rasterPosition(block, p.x, start, dt));
       // A separately encoded exit also contributes to this display column's extent.
       const low = Math.min(p.low, p.next), high = Math.max(p.high, p.next);
       let lowClip = 0, highClip = 0;
@@ -918,6 +926,7 @@
       };
       sock.onclose = () => {
         if (this.life !== myLife) return;
+        this.clearViewportSendRetry();
         this.sessionId = null;
         this.timeSlotActions.clear();
         this.timeSlotHighlights.clear();
@@ -940,11 +949,13 @@
       };
     }
     send(value) {
-      if (this.socket?.readyState === 1) {
-        this.socket.send(JSON.stringify(value));
-        return true;
+      if (this.socket?.readyState !== 1) return false;
+      const text = JSON.stringify(value);
+      try {
+        return this.socket.send(text) !== false;
+      } catch {
+        return false;
       }
-      return false;
     }
     call(method, params = {}) {
       if (!this.sessionId) return Promise.reject(new Error('Recording is opening'));
@@ -961,6 +972,7 @@
     }
     message(m) {
       if (m.type === 'registered') {
+        this.clearViewportSendRetry();
         this.timeSlotActions.clear();
         this.timeSlotHighlights.clear();
         this.activeTimeSlotScope = undefined;
@@ -1022,16 +1034,50 @@
         if (m.type === 'error') p.reject(Object.assign(new Error(m.message || 'Worker error'), { code: m.code }));
         else p.resolve(m.result);
       } else if (m.type === 'viewportError') {
-        const r = this.requests.get(m.requestId);
-        if (!r || r.viewportRevision !== m.viewportRevision) return;
-        this.setStatus(m.message || m.code);
-        if (m.kind === 'request') {
-          this.requests.delete(r.requestId);
-          return;
-        }
-        r.done.add(m.kind + ':' + m.targetId);
-        this.finishRequest(r);
+        this.viewportError(m);
       }
+    }
+    viewportError(m) {
+      const r = this.requests.get(m.requestId);
+      if (!r || r.viewportRevision !== m.viewportRevision) return;
+      const wholeRequest = m.kind === 'request' && m.targetId === 0;
+      const markFailed = (kind, id) => {
+        if (!wholeRequest && (m.kind !== kind || m.targetId !== id)) return false;
+        const key = kind + ':' + id;
+        if (r.done.has(key)) return false;
+        r.done.add(key);
+        return true;
+      };
+      const canRetry = key => m.code === 'readFailed' && !r.retried.has(key);
+      const affectedScopes = new Set();
+      let retry = false, terminal = false;
+      for (const scope of r.rangeScopeIds) {
+        if (!markFailed('ranges', scope) || r.viewportRevision !== this.revision) continue;
+        affectedScopes.add(scope);
+        const active = this.activeScopes.get(scope);
+        if (active?.requestId === r.requestId) {
+          active.requestId = canRetry(scope) ? retryRead : null;
+          if (active.requestId === retryRead) retry = true;
+          else terminal = true;
+        }
+      }
+      for (const t of r.traces) {
+        const graphFailed = markFailed('graph', t.traceId);
+        if (this.activeSignals.get(t.signalId) !== r.requestId || r.viewportRevision !== this.revision) continue;
+        const scopes = this.signalMap.get(t.signalId)?.rangeScopeIds || [];
+        // A lane and its overlays must come from the same request and snapshot.
+        const failedScopes = scopes.filter(scope => affectedScopes.has(scope));
+        if ((graphFailed && canRetry(t.signalId)) || failedScopes.some(canRetry)) {
+          this.activeSignals.set(t.signalId, retryRead);
+          retry = true;
+        } else if (graphFailed || failedScopes.length) {
+          if (graphFailed) this.activeSignals.set(t.signalId, null);
+          terminal = true;
+        }
+      }
+      this.finishRequest(r);
+      if (terminal) this.setStatus(m.message || m.code);
+      if (retry) this.refreshViewport(false);
     }
     finishRequest(r) {
       if (r.done.size === r.traces.length + r.rangeScopeIds.length) this.requests.delete(r.requestId);
@@ -1448,6 +1494,19 @@
       this.lastViewportQuery = now;
       this.requestViewport(force);
     }
+    clearViewportSendRetry() {
+      clearTimeout(this.viewportSendTimer);
+      this.viewportSendTimer = undefined;
+      this.viewportSendDelay = 0;
+    }
+    retryViewportSend() {
+      if (this.viewportSendTimer !== undefined || !this.sessionId || this.disposed) return;
+      this.viewportSendDelay = Math.min(2000, (this.viewportSendDelay || 125) * 2);
+      this.viewportSendTimer = setTimeout(() => {
+        this.viewportSendTimer = undefined;
+        this.refreshViewport(false);
+      }, this.viewportSendDelay);
+    }
     requestViewport(force) {
       if (!this.sessionId) return;
       let includeTimeSlots = false;
@@ -1478,7 +1537,7 @@
       const dt = this.span / Math.min(this.w, 32764),
         t0 = Math.floor(this.start / dt) * dt,
         width = clamp(Math.ceil((this.start + this.span - t0) / dt), 1, 32766);
-      const traces = [], stale = new Set();
+      const traces = [], stale = new Set(), retried = new Set();
       for (const [id, sharedIds] of requested) {
         const s = this.signalMap.get(id);
         if (!s) continue;
@@ -1509,7 +1568,13 @@
           s.rangeScopeIds,
           sharedIds,
         ]);
-        if (force || this.signatures.get(id) !== signature || !this.activeSignals.has(id)) {
+        const sameSignature = this.signatures.get(id) === signature;
+        const retry = !force && sameSignature && this.activeSignals.get(id) === retryRead;
+        if (retry) {
+          retried.add(id);
+          for (const member of sharedIds || []) retried.add(member);
+        }
+        if (force || !sameSignature || retry || !this.activeSignals.has(id)) {
           stale.add(id);
           for (const member of sharedIds || []) stale.add(member);
         }
@@ -1518,10 +1583,15 @@
       const changed = traces.filter((t) => stale.has(t.signalId));
       for (const id of this.activeSignals.keys())
         if (!requested.has(id) || stale.has(id)) this.activeSignals.delete(id);
-      for (const [scope, active] of this.activeScopes)
+      for (const [scope, active] of this.activeScopes) {
         if (!visibleScopes.has(scope) || force || active.revision !== this.revision ||
             active.includeTimeSlots !== includeTimeSlots)
           this.activeScopes.delete(scope);
+        else if (active.requestId === retryRead) {
+          retried.add(scope);
+          this.activeScopes.delete(scope);
+        }
+      }
       for (const [key, r] of this.requests)
         if (!r.traces.some((t) => this.activeSignals.get(t.signalId) === key) &&
             !r.rangeScopeIds.some(scope => this.activeScopes.get(scope)?.requestId === key &&
@@ -1538,8 +1608,12 @@
       const directScopes = [...visibleScopes].filter(scope => !this.activeScopes.has(scope));
       if (!changed.length && !directScopes.length) return;
       const scopeSet = new Set(directScopes);
-      for (const t of changed)
-        for (const scope of this.signalMap.get(t.signalId)?.rangeScopeIds || []) scopeSet.add(scope);
+      for (const t of changed) {
+        for (const scope of this.signalMap.get(t.signalId)?.rangeScopeIds || []) {
+          scopeSet.add(scope);
+          if (retried.has(t.signalId)) retried.add(scope);
+        }
+      }
       const req = {
         type: 'viewport',
         version: '1.0',
@@ -1559,13 +1633,33 @@
       for (const t of changed) this.activeSignals.set(t.signalId, req.requestId);
       for (const scope of directScopes)
         this.activeScopes.set(scope, { requestId: req.requestId, revision: this.revision, includeTimeSlots });
-      this.requests.set(req.requestId, {
+      const pending = {
         ...req,
+        retried,
         targets: new Map(changed.map((t) => [t.traceId, t])),
         done: new Set(),
         scopes: new Map(),
-      });
-      this.send({...req, traces: changed.map(t => t.analysis ? {...t, signalId: t.analysis.inputs[0]} : t)});
+      };
+      this.requests.set(req.requestId, pending);
+      const wireTraces = changed.map(t => t.analysis ? {...t, signalId: t.analysis.inputs[0]} : t);
+      if (this.send({ ...req, traces: wireTraces }) !== false) {
+        this.clearViewportSendRetry();
+        return;
+      }
+      if (this.requests.get(req.requestId) !== pending) return;
+      this.requests.delete(req.requestId);
+      for (const { signalId } of changed) {
+        if (this.activeSignals.get(signalId) !== req.requestId) continue;
+        if (retried.has(signalId)) this.activeSignals.set(signalId, retryRead);
+        else this.activeSignals.delete(signalId);
+      }
+      for (const scope of directScopes) {
+        const active = this.activeScopes.get(scope);
+        if (active?.requestId !== req.requestId) continue;
+        if (retried.has(scope)) active.requestId = retryRead;
+        else this.activeScopes.delete(scope);
+      }
+      this.retryViewportSend();
     }
     streams() {
       const catalogue = this.catalogue;
@@ -2731,7 +2825,7 @@
         const point = points[lo - 1];
         if (!point) continue;
         const vertical = point.x === x && !point.carry;
-        const edge = (block.t0 + block.dt * block.width - this.start) / dt;
+        const edge = rasterPosition(block, block.width, this.start, dt);
         const hold = projection.steps && point.x < x && (lo < points.length || block.continuesRight && x < edge);
         if (!vertical && !hold) continue;
         const { pixel } = this.waveformScale(block, id, h);
@@ -3183,8 +3277,8 @@
         if (r.what === 23 ? !timeSlots : !this.layerEnabled('range:' + r.what)) continue;
         const col = rangeColours.get(r.what);
         if (!col) continue;
-        const a = Math.floor((block.t0 + block.dt * r.x - this.start) / dt),
-          b = Math.ceil((block.t0 + block.dt * r.end - this.start) / dt);
+        const a = Math.floor(rasterPosition(block, r.x, this.start, dt)),
+          b = Math.ceil(rasterPosition(block, r.end, this.start, dt));
         ctx.fillStyle = col;
         if (r.what === 23) {
           const width = r.x === r.end ? 1 : Math.max(1, b - a);
@@ -3271,7 +3365,7 @@
           } else strokes.vertical(p.x, top, bottom, colour);
         }
         const last = next ? next.x : block.continuesRight
-          ? Math.ceil((block.t0 + block.dt * block.width - this.start) / dt)
+          ? Math.ceil(rasterPosition(block, block.width, this.start, dt))
           : p.x + 1;
         const first = Math.max(0, p.x + 1),
           end = Math.min(w, last);
@@ -3308,11 +3402,9 @@
         return;
       }
       for (const item of b.items) {
-        const t = b.t0 + b.dt * Number(item.x ?? 0),
-          x = Math.floor((t - this.start) / dt),
-          end = Math.ceil(
-            (b.t0 + b.dt * (item.x2 ?? Number(item.x || 0) + Number(item.width || 1)) - this.start) / dt,
-          );
+        const column = Number(item.x ?? 0),
+          x = Math.floor(rasterPosition(b, column, this.start, dt)),
+          end = Math.ceil(rasterPosition(b, item.x2 ?? column + Number(item.width || 1), this.start, dt));
         if (end < 0 || x > w) continue;
         const interval = end > x + 1 && (kind !== 'slices' || this.drawModes.get(id) !== 'Discrete');
         ctx.fillStyle =
@@ -3536,6 +3628,7 @@
     dispose() {
       if (this.disposed) return;
       super.dispose();
+      this.clearViewportSendRetry();
       this.sessionEvents?.close();
       this.sessionId = null;
       this.timeSlotActions.clear();

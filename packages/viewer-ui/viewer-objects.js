@@ -471,8 +471,10 @@ function snapCanvas(canvas) {
     canvas.height = Math.round(h * dpr);
   }
   const ctx = canvas.getContext('2d');
+  // Fractional display scales can round the backing bitmap up by part of a pixel.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
   return { ctx, w, h };
 }
 

@@ -20,7 +20,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Viewer } = require('../viewer');
-const { encodeRanges } = require('../../../examples/backends/viewer-backend/protocol');
+const { encodeRanges, encodeXY } = require('../../../examples/backends/viewer-backend/protocol');
 
 function laneViewer(sharedYScale) {
   const st = { id: 'accel', sharedYScale };
@@ -56,6 +56,7 @@ function laneViewer(sharedYScale) {
     requests: new Map(),
     signatures: new Map(),
     ranges: new Map(),
+    blocks: new Map(),
     queueDraw() {},
     scroll: { getBoundingClientRect: () => ({ top: 0, bottom: 210 }) },
     send(message) {
@@ -65,6 +66,131 @@ function laneViewer(sharedYScale) {
   });
   return { view, sent, panel };
 }
+
+function failTarget(view, req, kind, targetId, code = 'readFailed') {
+  view.sessionMessage({ type: 'viewportError', requestId: req.requestId, viewportRevision: req.viewportRevision,
+    kind, targetId, code });
+}
+
+test('a refused viewport send recovers the latest visible raster through the transport', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { view, sent } = laneViewer(false);
+  view.tracks[0].rangeScopeIds = [5];
+  view.socket = { readyState: 1, send(text) {
+    const req = JSON.parse(text);
+    sent.push(req);
+    if (sent.length === 1) return false;
+    if (sent.length === 2) throw Error('Transport not writable');
+  } };
+  delete view.send;
+  view.requestViewport(false);
+  assert.equal(view.requests.size, 0);
+  assert.equal(view.activeSignals.size, 0);
+  assert.equal(view.activeScopes.size, 0);
+  view.navigate(10, 50, false);
+  await Promise.resolve();
+  assert.equal(view.requests.size, 0);
+  view.lastViewportQuery = -Infinity;
+  t.mock.timers.tick(250);
+  await Promise.resolve();
+  assert.deepEqual(sent.map(r => [r.type, r.start, r.dt]), [
+    ['viewport', 0, 1], ['viewport', 10, 0.5], ['viewport', 10, 0.5],
+  ]);
+  const req = sent.at(-1), trace = req.traces[0];
+  view.binary(encodeXY(req, trace, 1, { points: [{ x: 2, min: 4, max: 8, next: 4 }] }).buffer);
+  assert.equal(view.blocks.get('x').dt, 0.5);
+  assert.equal(view.activeScopes.get(5).requestId, req.requestId);
+  t.mock.timers.tick(5000);
+  await Promise.resolve();
+  assert.equal(sent.length, 3);
+});
+
+test('a read failure retries only the affected graph and its dependencies once', async () => {
+  const { view, sent } = laneViewer(false);
+  view.signalMap.get('x').rangeScopeIds = [5];
+  view.requestViewport(false);
+  const first = sent[0];
+  const sibling = first.traces[1];
+  view.binary(encodeXY(first, sibling, 1, { points: [{ x: 0, min: 1, max: 3, next: 3 }] }).buffer);
+  const cached = view.blocks.get('y');
+  failTarget(view, first, 'graph', sibling.traceId); // Already delivered.
+  failTarget(view, first, 'graph', first.traces[0].traceId);
+  failTarget(view, first, 'graph', first.traces[0].traceId);
+  await Promise.resolve();
+  const retry = sent.at(-1);
+  assert.notEqual(retry.requestId, first.requestId);
+  assert.deepEqual(retry.traces.map(t => t.signalId), ['x']);
+  assert.deepEqual(retry.rangeScopeIds, [5]);
+  assert.equal(view.blocks.get('y'), cached);
+  failTarget(view, retry, 'request', 0);
+  view.requestViewport(false);
+  assert.equal(sent.filter(m => m.type === 'viewport').length, 2);
+  assert.equal(view.activity, 'readFailed');
+});
+
+test('scope recovery keeps overlays and shared scales on a matching request', async () => {
+  const { view, sent } = laneViewer(true);
+  view.tracks[0].rangeScopeIds = [5, 6];
+  view.signalMap.get('x').rangeScopeIds = [5];
+  view.requestViewport(false);
+  const first = sent[0];
+  view.binary(encodeRanges(first, 6, 1, []).buffer);
+  failTarget(view, first, 'ranges', 5);
+  await Promise.resolve();
+  const retry = sent.at(-1);
+  assert.deepEqual(retry.traces.map(t => t.signalId), ['x', 'y', 'z']);
+  assert.deepEqual(retry.rangeScopeIds, [5]);
+  const trace = retry.traces[0];
+  view.binary(encodeXY(retry, trace, 2, { points: [{ x: 0, min: 1, max: 3, next: 3 }] }).buffer);
+  view.binary(encodeRanges(retry, 5, 2, []).buffer);
+  assert.equal(view.blocks.get('x').scopes.get(5), view.ranges.get(5));
+  assert.equal(view.ranges.get(6).requestId, first.requestId);
+  assert.equal(view.ranges.get(5).requestId, retry.requestId);
+});
+
+test('a refused send preserves the read retry limit for a ranges-only request', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { view, sent } = laneViewer(false);
+  view.tracks = [{ ...view.tracks[0], info: true, ids: [], rangeScopeIds: [5] }];
+  view.send = req => {
+    sent.push(req);
+    return sent.length !== 2;
+  };
+  view.requestViewport(false);
+  failTarget(view, sent[0], 'ranges', 5);
+  await Promise.resolve();
+  assert.equal(view.requests.size, 0);
+  view.lastViewportQuery = -Infinity;
+  t.mock.timers.tick(250);
+  await Promise.resolve();
+  assert.equal(sent.length, 3);
+  const retry = sent[2];
+  assert.deepEqual(retry.traces, []);
+  assert.deepEqual(retry.rangeScopeIds, [5]);
+  failTarget(view, retry, 'ranges', 5);
+  view.requestViewport(false);
+  assert.equal(view.requests.size, 0);
+  assert.equal(sent.length, 3);
+  assert.equal(view.activity, 'readFailed');
+});
+
+test('a request-wide failure retries unfinished targets and permanent errors are terminal', async () => {
+  const { view, sent } = laneViewer(false);
+  view.tracks[0].rangeScopeIds = [5];
+  view.requestViewport(false);
+  const req = sent[0];
+  view.binary(encodeRanges(req, 5, 1, []).buffer);
+  failTarget(view, req, 'graph', req.traces[0].traceId, 'unsupportedFormat');
+  failTarget(view, req, 'request', 0);
+  await Promise.resolve();
+  const retry = sent.at(-1);
+  assert.deepEqual(retry.traces.map(t => t.signalId), ['y', 'z']);
+  assert.deepEqual(retry.rangeScopeIds, []);
+  failTarget(view, req, 'request', 0);
+  failTarget(view, retry, 'request', 0, 'invalidRequest');
+  view.requestViewport(false);
+  assert.equal(sent.filter(m => m.type === 'viewport').length, 2);
+});
 
 test('an InfoLane keeps its range request when the last signal is unchecked', () => {
   const { view, sent } = laneViewer(false);

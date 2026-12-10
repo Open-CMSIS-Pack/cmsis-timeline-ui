@@ -103,6 +103,30 @@ test('generic time slots outline their own columns and only the selected audio b
   ]);
 });
 
+test('slot edges and XY points share columns at a late time origin and during cached zoom', () => {
+  const dt = 10_000_000 / 135;
+  const block = {
+    t0: 217_700_000_000, dt, width: 40,
+    ranges: [{ x: 13, end: 26, what: 23 }, { x: 26, end: 26, what: 23 }],
+    points: [{ x: 13, low: 0, high: 1, next: 1 }, { x: 26, low: 0, high: 0, next: 0 }],
+  };
+  for (const [viewStart, viewDt, left, end, point] of [
+    [block.t0, dt, 13, 26, 26],
+    [block.t0 + 1_000_000, dt / 2, -1, 25, 25],
+    [block.t0 + 1_000_001, dt / 2, -2, 25, 24],
+  ]) {
+    const calls = [];
+    const ctx = {
+      strokeRect(...rect) { calls.push(rect); },
+      fillRect(...rect) { calls.push(rect); },
+    };
+    const viewer = Object.assign(Object.create(Viewer.prototype), { start: viewStart });
+    viewer.drawRanges(ctx, block, 20, viewDt, false, null, null, true);
+    assert.deepEqual(calls, [[left + 0.5, 0.5, end - left - 1, 19], [point, 0, 1, 20]]);
+    assert.deepEqual(projectedPoints(block, viewStart, viewDt, true).map(p => p.x), [left, point]);
+  }
+});
+
 test('time-slot overlay actions apply to individual lanes and require visible support', () => {
   const st = { id: 'sensor', label: 'Sensor' };
   const signals = ['volts', 'amps'].map(id => ({ id, label: id, streamId: st.id, rangeScopeIds: [5] }));
@@ -211,11 +235,12 @@ test('derived lanes are controlled by their context actions', () => {
 
 test('slice intervals and start markers use the signal colour in a selected timeslot', () => {
   const base = '#ee9950';
+  const start = 217_700_000_000, dt = 10_000_000 / 135;
   const viewer = Object.assign(Object.create(Viewer.prototype), {
-    start: 0, span: 30, w: 30, colours: new Map([['signal', base]]), drawModes: new Map(),
-    timeSlotHighlights: new Map([['audio', { scopeId: 1, time: 8, end: 12 }]]),
+    start, span: 30 * dt, w: 30, colours: new Map([['signal', base]]), drawModes: new Map(),
+    timeSlotHighlights: new Map([['audio', { scopeId: 1, time: start + 8 * dt, end: start + 12 * dt }]]),
   });
-  const block = { t0: 0, dt: 1, items: [{ x: 2, x2: 10 }, { x: 10 }, { x: 13 }] };
+  const block = { t0: start, dt, items: [{ x: 2, x2: 10 }, { x: 10 }, { x: 13 }] };
   const draw = mode => {
     viewer.drawModes.set('signal', mode);
     const marks = [];
