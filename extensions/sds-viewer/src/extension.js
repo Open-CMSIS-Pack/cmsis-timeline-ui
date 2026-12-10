@@ -27,9 +27,9 @@ const { listRecordings, resolveInput } = require('../../../examples/backends/sds
 const { ProjectViews } = require('../../../examples/backends/sds-backend/view-state');
 const { writeHtml, evidence, writeTables } = require('../../../examples/integrations/viewer-report');
 
-function viewerOptionsFor(source) {
+function viewerOptionsFor(source, live = false) {
   return source.kind === 'comparison' ? {} : {
-    visibleActions: ['streams', 'in', 'out', 'fit', 'prev', 'next', 'addTag'],
+    visibleActions: ['streams', 'in', 'out', 'fit', 'prev', 'next', 'addTag', ...(live ? ['pauseUpdates'] : [])],
     rulerPosition: 'top',
     zoomAnchor: 'center',
     fitScope: 'displayed',
@@ -299,7 +299,7 @@ function activate(context) {
     saveViewState: (source, state) => projectViews.remember(source, state),
     flushViewState: () => projectViews.flush(),
     viewType: 'sdsViewer.timeline',
-    viewerOptions: viewerOptionsFor,
+    viewerOptions: source => viewerOptionsFor(source, true),
     backend,
     sourceKey: (s) =>
       JSON.stringify(

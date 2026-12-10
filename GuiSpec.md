@@ -324,6 +324,8 @@ Open with the exported zoom, marker and visibility, including a detached windowâ
 
 For the SDS layout, the host passes `rulerPosition:"top"`, `zoomAnchor:"center"`, `fitScope:"displayed"` and `visibleActions:["streams","in","out","fit","prev","next","addTag"]`. Offer tag creation for sources with the `addTagFile` capability in editable views. [Mount options](#host-options)
 
+Only the SDS demo's VS Code host adds `pauseUpdates` to `visibleActions` for recording panels. Comparisons, HTML reports and other shipped hosts omit it. This opt-in uses the host configuration and requires no backend capability or new RPC. **Pause Viewport Updates** holds the panel's cached graphs and ranges while the user zooms or pans. **Resume Viewport Updates** requests the visible lanes at the current zoom. [SDS demo verification](SdsTimelineRendering.md#audio-zoom-while-a-reply-is-pending)
+
 ### SDS time-slot display
 
 The SDS backend declares an [InfoLane](#infolane) labelled **Info** for a stream once it has at least one indexed block. In an SDS comparison, label each eligible substream's row `Info Â· <source name>`. Display the declared rows directly below the expanded group heading.

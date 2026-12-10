@@ -399,6 +399,7 @@
       ['in', 'Zoom In', 'zoom-in', 'Reduce the visible time range'],
       ['out', 'Zoom Out', 'zoom-out', 'Increase the visible time range'],
       ['fit', 'Zoom to Fit', 'screen-full', 'Fit displayed streams and tags'],
+      ['pauseUpdates', 'Pause Viewport Updates', 'debug-pause', 'Keep the current raster while zooming and panning'],
       ['end', 'Jump to End', 'go-to-file', 'Show the end of the recording'],
     ],
     [
@@ -650,7 +651,11 @@
         const g = element('div', 'sv-toolgroup');
         actions.append(g);
         for (const [id, label, icon, help] of shown) {
-          const b = iconButton(icon, label + ' — ' + help, (e) => viewer.action(id, e.currentTarget), this);
+          const paused = id === 'pauseUpdates' && viewer.viewportUpdatesPaused;
+          const b = iconButton(paused ? 'debug-continue' : icon,
+            paused ? 'Resume Viewport Updates — Load the current view' : label + ' — ' + help,
+            (e) => viewer.action(id, e.currentTarget), this);
+          if (id === 'pauseUpdates') b.setAttribute('aria-pressed', !!paused);
           if (id in viewer.flags) b.setAttribute('aria-pressed', !!viewer.flags[id]);
           viewer.buttons.set(id, b);
           g.append(b);
@@ -1012,6 +1017,7 @@
     message(m) {
       if (m.type === 'registered') {
         this.clearViewportSendRetry();
+        this.viewportUpdatesPaused = false;
         this.timeSlotActions.clear();
         this.timeSlotHighlights.clear();
         this.activeTimeSlotScope = undefined;
@@ -1507,7 +1513,7 @@
         .map((s) => s.id);
     }
     refreshViewport(force = true) {
-      if (!this.sessionId || this.disposed) return;
+      if (!this.sessionId || this.disposed || this.viewportUpdatesPaused) return;
       this.forceViewport ||= force;
       if (this.viewportQueued) return;
       this.viewportQueued = true;
@@ -1547,7 +1553,7 @@
       }, this.viewportSendDelay);
     }
     requestViewport(force) {
-      if (!this.sessionId) return;
+      if (!this.sessionId || this.viewportUpdatesPaused) return;
       let includeTimeSlots = false;
       const bounds = this.scroll.getBoundingClientRect();
       const heights = new Map(), requested = new Map(), sharedGroups = new Set(), visibleScopes = new Set();
@@ -1634,16 +1640,8 @@
       for (const [key, r] of this.requests)
         if (!r.traces.some((t) => this.activeSignals.get(t.signalId) === key) &&
             !r.rangeScopeIds.some(scope => this.activeScopes.get(scope)?.requestId === key &&
-              !r.done.has('ranges:' + scope))) {
-          this.send({
-            type: 'viewportCancel',
-            version: '1.0',
-            sessionId: this.sessionId,
-            requestId: key,
-            viewportRevision: r.viewportRevision,
-          });
-          this.requests.delete(key);
-        }
+              !r.done.has('ranges:' + scope)))
+          this.cancelViewport(r);
       const directScopes = [...visibleScopes].filter(scope => !this.activeScopes.has(scope));
       if (!changed.length && !directScopes.length) return;
       const scopeSet = new Set(directScopes);
@@ -1699,6 +1697,11 @@
         else this.activeScopes.delete(scope);
       }
       this.retryViewportSend();
+    }
+    cancelViewport(request) {
+      this.requests.delete(request.requestId);
+      this.send({ type: 'viewportCancel', version: '1.0', sessionId: this.sessionId,
+        requestId: request.requestId, viewportRevision: request.viewportRevision });
     }
     streams() {
       const catalogue = this.catalogue;
@@ -1781,6 +1784,7 @@
     }
     available(id) {
       if (this.options.availableActions && !this.options.availableActions.includes(id)) return false;
+      if (id === 'pauseUpdates') return !this.options.readOnly && !!this.options.visibleActions?.includes(id);
       if (this.options.focused && (id === 'streams' || id === 'addTag')) return false;
       if (id === 'freeze') return this.capable('freeze');
       if (id === 'addTag') return this.capable('addTagFile') && !this.options.readOnly;
@@ -1875,6 +1879,16 @@
             ? (this.marker - this.start) / this.span
             : 0.5;
         this.zoom(id === 'in' ? 2 : 0.5, ratio);
+      } else if (id === 'pauseUpdates') {
+        if (!this.available(id)) return;
+        this.viewportUpdatesPaused = !this.viewportUpdatesPaused;
+        if (this.viewportUpdatesPaused) {
+          this.clearViewportSendRetry();
+          this.activeSignals.clear();
+          this.activeScopes.clear();
+          for (const request of this.requests.values()) this.cancelViewport(request);
+        } else this.refreshViewport(true);
+        this.toolbarLayout();
       } else if (id === 'fit') {
         const displayed = this.options.fitScope === 'displayed';
         this.call('fit', displayed ? { streamIds: this.visibleIds() } : {})

@@ -14,6 +14,10 @@ At a late time origin, rounding could move a slot edge one pixel away from its s
 
 An aggregate supplies its minimum, maximum and exit value, with no timestamps for the extrema. While waiting for finer data, Steps draws a subdued line and labels the lane **Zoom preview**. For incoming value 2 and `(min,max,next) = (10,14,3)`, both extrema lie above both exits. Across 24 pixels the shortest path visits `2 → 10 → 14 → 3` at offsets 0, 8, 12 and 23. The peak height comes from the source. Its position is estimated. A browser check with alternating 16 kHz audio confirmed that releasing the fine reply replaces the preview with steps at the 62.5 µs sample spacing. [Drawing rules](GuiSpec.md#drawing-and-cache) · [Zoom preview tests](packages/viewer-ui/test/xy-steps.test.js)
 
+Verified in the Moonshine recording with **AudioIn** and **ModelOut**. After the waveform loads, select **Pause Viewport Updates** beside **Zoom to Fit** and zoom in. The **Zoom preview** label stays visible on the enlarged waveform. **Resume Viewport Updates** loads finer samples for the same interval. The label disappears when they arrive.
+
+The SDS demo host enables the button for desktop recording panels through `visibleActions`. The pause applies to one panel. It cancels outstanding viewport requests, ignores late replies and keeps the last graphs and slot ranges for zooming and panning. Resuming requests the current interval and visible lanes once. [Toolbar configuration](GuiSpec.md#sds-layout-and-controls) · [Pause and resume tests](packages/viewer-ui/test/signal-lanes.test.js)
+
 ### Recovering the fine raster
 
 | Failure | Viewer behavior |

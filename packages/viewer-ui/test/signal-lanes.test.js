@@ -72,6 +72,61 @@ function failTarget(view, req, kind, targetId, code = 'readFailed') {
     kind, targetId, code });
 }
 
+test('pausing viewport updates is available only to a host that opts in', () => {
+  const { view } = laneViewer(false);
+  view.options = {};
+  assert.equal(view.available('pauseUpdates'), false);
+  view.action('pauseUpdates');
+  assert.ok(!view.viewportUpdatesPaused);
+  view.options.visibleActions = ['pauseUpdates'];
+  assert.equal(view.available('pauseUpdates'), true);
+  view.options.readOnly = true;
+  assert.equal(view.available('pauseUpdates'), false);
+});
+
+test('pause holds the displayed graphs and slots across zooms until the latest viewport resumes', async () => {
+  const { view, sent } = laneViewer(false);
+  view.options = { visibleActions: ['pauseUpdates'] };
+  view.toolbarLayout = () => {};
+  view.tracks[0].rangeScopeIds = [5];
+  const points = [{ x: 0, min: 2, max: 12, next: 3 }];
+  view.requestViewport(true);
+  const first = sent[0];
+  for (const trace of first.traces) view.binary(encodeXY(first, trace, 1, { points }).buffer);
+  view.binary(encodeRanges(first, 5, 1, [{ x1: 0, x2: 8, what: 1 }]).buffer);
+  const graph = view.blocks.get('x'), slots = view.ranges.get(5);
+
+  view.requestViewport(true);
+  const pending = sent.at(-1);
+  view.refreshViewport(); // Already queued when the user presses Pause.
+  view.action('pauseUpdates');
+  assert.equal(sent.at(-1).type, 'viewportCancel');
+  assert.equal(sent.at(-1).requestId, pending.requestId);
+  view.binary(encodeXY(pending, pending.traces[0], 1, { points: [] }).buffer);
+  view.binary(encodeRanges(pending, 5, 1, []).buffer);
+  failTarget(view, pending, 'request', 0);
+  view.zoom(2);
+  view.navigate(15, 25);
+  view.sessionMessage({ type: 'data', dataRevision: 2 });
+  await Promise.resolve();
+  assert.equal(view.blocks.get('x'), graph);
+  assert.equal(view.ranges.get(5), slots);
+  assert.deepEqual(sent.map(r => r.type), ['viewport', 'viewport', 'viewportCancel']);
+
+  view.lastViewportQuery = -Infinity;
+  view.action('pauseUpdates');
+  await Promise.resolve();
+  assert.equal(sent.length, 4);
+  const current = sent.at(-1);
+  assert.deepEqual([current.type, current.start, current.end, current.dt], ['viewport', 15, 40, 0.25]);
+  assert.deepEqual(current.traces.map(t => t.signalId), ['x', 'y', 'z']);
+  assert.deepEqual(current.rangeScopeIds, [5]);
+  view.binary(encodeXY(current, current.traces[0], 2, { points }).buffer);
+  assert.equal(view.blocks.get('x').dt, 0.25);
+  view.binary(encodeRanges(current, 5, 2, []).buffer);
+  assert.equal(view.ranges.get(5).requestId, current.requestId);
+});
+
 test('a refused viewport send recovers the latest visible raster through the transport', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { view, sent } = laneViewer(false);
