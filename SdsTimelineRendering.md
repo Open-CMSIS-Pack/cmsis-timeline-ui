@@ -12,7 +12,7 @@ At a late time origin, rounding could move a slot edge one pixel away from its s
 
 ## Audio zoom while a reply is pending
 
-Zooming magnifies the cached waveform until finer data arrives. In Steps mode each old column supplies its minimum, maximum and final value. With alternating 16 kHz audio, zooming from 250 to 31.25 µs per pixel initially showed transitions eight columns apart. After the reply they were two columns apart, matching the sample period.
+An aggregate supplies its minimum, maximum and exit value, with no timestamps for the extrema. While waiting for finer data, Steps spreads the shortest path through both extrema across the magnified column. For incoming value 2 and `(min,max,next) = (10,14,3)`, both extrema lie above both exits. Across 24 pixels the preview draws `2 → 10 → 14 → 3` at offsets 0, 8, 12 and 23. The peak height comes from the source. Its position is estimated. A browser check with alternating 16 kHz audio confirmed that releasing the fine reply replaces the preview with steps at the 62.5 µs sample spacing. [Drawing rules](GuiSpec.md#drawing-and-cache) · [Zoom preview tests](packages/viewer-ui/test/xy-steps.test.js)
 
 ### Recovering the fine raster
 

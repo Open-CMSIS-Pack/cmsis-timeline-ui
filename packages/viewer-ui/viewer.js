@@ -271,13 +271,38 @@
     const nearest = Math.round(position);
     return Math.abs(position - nearest) <= 1e-9 ? nearest : position;
   }
-  function projectedPoints(block, start, dt, steps = false) {
+  function spreadZoomColumn(point, previous, left, right, width, append) {
+    const { low, high, next, clip, overflow } = point;
+    const entry = previous?.next ?? (Math.abs(low - next) >= Math.abs(high - next) ? low : high);
+    // Both orders visit the same extrema. Choose the shorter path from entry to exit.
+    const lowFirst = Math.abs(entry - low) + Math.abs(high - next) <=
+      Math.abs(entry - high) + Math.abs(low - next);
+    const min = { value: low, flag: clip & 3 }, max = { value: high, flag: (clip >> 2) & 3 };
+    const first = lowFirst ? min : max, second = lowFirst ? max : min;
+    const stops = [
+      { value: entry, flag: (previous?.clip >> 4) & 3 }, first, second, { value: next, flag: (clip >> 4) & 3 },
+    ];
+    const distance = Math.abs(entry - first.value) + (high - low) + Math.abs(second.value - next);
+    function emit(x, value, flag) {
+      append({ low: value, high: value, next: value, single: true, overflow,
+        clip: flag | (flag << 2) | (flag << 4) }, x);
+    }
+    // Include the predecessor just off screen so panning through a slope keeps its shape.
+    if (left >= -1) emit(left, entry, stops[0].flag);
+    let from = left, travelled = 0;
+    for (let i = 1; i < stops.length; i++) {
+      const a = stops[i - 1].value, { value: b, flag } = stops[i];
+      travelled += Math.abs(b - a);
+      const to = left + Math.round((right - left) * (travelled / distance));
+      for (let x = Math.max(-1, from + 1); x <= Math.min(width, to - 1); x++)
+        emit(x, a + (b - a) * ((x - from) / (to - from)), 0);
+      if (to >= -1 && to <= width) emit(to, b, flag);
+      from = to;
+    }
+  }
+  function projectedPoints(block, start, dt, steps = false, previewWidth = 0) {
     const points = [];
-    for (const p of block.points) {
-      const carry = p.x === -1;
-      if (carry && !steps) continue;
-      const x = carry ? Math.floor(rasterPosition(block, 0, start, dt)) - 1
-        : Math.floor(rasterPosition(block, p.x, start, dt));
+    function append(p, x, carry = false) {
       // A separately encoded exit also contributes to this display column's extent.
       const low = Math.min(p.low, p.next), high = Math.max(p.high, p.next);
       let lowClip = 0, highClip = 0;
@@ -300,6 +325,21 @@
         prev.overflow ||= p.overflow;
         prev.clip = lowClip | highClip | (p.clip & 48);
       } else points.push({ ...p, x, carry, low, high, clip: lowClip | highClip | (p.clip & 48) });
+    }
+    for (let i = 0; i < block.points.length; i++) {
+      const p = block.points[i];
+      const carry = p.x === -1;
+      if (carry && !steps) continue;
+      const x = carry ? Math.floor(rasterPosition(block, 0, start, dt)) - 1
+        : Math.floor(rasterPosition(block, p.x, start, dt));
+      if (previewWidth && !carry && x < previewWidth && (p.low !== p.high || p.low !== p.next)) {
+        const right = Math.floor(rasterPosition(block, p.x + 1, start, dt)) - 1;
+        if (right > x && right >= 0) {
+          spreadZoomColumn(p, block.points[i - 1], x, right, previewWidth, append);
+          continue;
+        }
+      }
+      append(p, x, carry);
     }
     // Join only finished display columns. A predecessor's exit changes the
     // vertical extent, but the hold and its clipping bits belong to this point.
@@ -3334,9 +3374,13 @@
     drawXY(ctx, block, id, w, h, palette, track) {
       if (block.min >= block.max) return;
       const dt = this.span / this.w, steps = this.drawModes.get(id) !== 'Discrete';
+      const previewWidth = steps && block.revision !== this.revision && block.dt > dt ? w : 0;
       const projection = block.projection;
-      if (!projection || projection.start !== this.start || projection.dt !== dt || projection.steps !== steps)
-        block.projection = { start: this.start, dt, steps, pts: projectedPoints(block, this.start, dt, steps) };
+      if (!projection || projection.start !== this.start || projection.dt !== dt ||
+          projection.steps !== steps || projection.previewWidth !== previewWidth) {
+        block.projection = { start: this.start, dt, steps, previewWidth,
+          pts: projectedPoints(block, this.start, dt, steps, previewWidth) };
+      }
       const pts = block.projection.pts;
       const { min, max, pixel: sy } = this.waveformScale(block, id, h);
       const c = this.colours.get(id) || colours[0];

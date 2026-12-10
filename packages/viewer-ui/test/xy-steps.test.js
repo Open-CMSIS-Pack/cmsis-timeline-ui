@@ -280,3 +280,58 @@ test('a cached column retains intermediate holds on both sides of the reported e
   );
   assert.deepEqual(levels(columns), [[3], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], [5, 6, 7, 8]]);
 });
+
+test('zoom previews ramp to the exit in either direction and a fine reply restores exact steps', () => {
+  const coarse = [aggregate(0, 1, 8, 8), aggregate(1, 1, 8, 1)];
+  const options = { width: 18, sourceWidth: 3, dt: 1 / 8 };
+  const expected = [[1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8],
+    [8], [7, 8], [6, 7], [5, 6], [4, 5], [3, 4], [2, 3], [1, 2], [], []];
+  for (const dpr of [1, 1.25]) assert.deepEqual(levels(paint(coarse, { ...options, dpr })), expected);
+  assert.deepEqual(levels(paint(coarse, { ...options, width: 5, start: 5 / 8 })), expected.slice(5, 10));
+  const discrete = paint(coarse, { ...options, mode: 'Discrete' });
+  const extrema = [1, 2, 3, 4, 5, 6, 7, 8];
+  assert.deepEqual(levels(discrete), expected.map((_, x) => x === 0 || x === 8 ? extrema : []));
+  const fine = { min: 0, max: 4095, t0: 0, dt: options.dt, width: 18, revision: 1,
+    points: [single(0, 1), single(2, 8), single(4, 1)] };
+  assert.deepEqual(levels(paint(fine.points, { ...options, block: fine })).slice(0, 6),
+    [[1], [1], [1, 2, 3, 4, 5, 6, 7, 8], [8], [1, 2, 3, 4, 5, 6, 7, 8], []]);
+});
+
+test('a zoom preview uses the carry, visits both extrema and holds the exit across a gap', () => {
+  const points = [single(-1, 7), aggregate(0, 2, 9, 5, true), single(2, 5)];
+  const options = { width: 28, sourceWidth: 3, dt: 1 / 13 };
+  const columns = paint(points, options);
+  // The shorter path is 7 -> 9 -> 2 -> 5, travelling 2 + 7 + 3 levels in 12 pixels.
+  for (const [x, values] of [[0, [7]], [2, [8, 9]], [9, [2, 3]], [12, [4, 5]], [25, [5]], [26, [5]]])
+    assert.deepEqual([...columns[x].keys()].sort((a, b) => a - b), values);
+  assert.equal(columns[12].get(5), overflowColour);
+  assert.equal(columns[25].get(5), overflowColour);
+  assert.equal(columns[26].get(5), signalColour);
+  assert.equal(columns[27].size, 0);
+});
+
+test('a narrow zoom preview retains coincident extrema, a separate exit and clipping flags', () => {
+  const points = [{ ...aggregate(0, 0, 4, 15), clip: 1 | 32 }];
+  const columns = paint(points, { width: 4, dt: 0.5, continuesRight: true });
+  assert.equal(columns[0].get(0), clippingColour);
+  assert.ok(columns[0].has(4));
+  assert.equal(columns[1].get(15), clippingColour);
+  assert.equal(columns[2].get(15), clippingColour);
+});
+
+test('zoom previews retain peaks and troughs outside both neighbouring exits', () => {
+  for (const [incoming, min, max, next, turn] of [[2, 10, 14, 3, 14], [13, 1, 5, 12, 1]]) {
+    const points = [single(-1, incoming), aggregate(0, min, max, next), single(2, next)];
+    const options = { width: 26, dt: 1 / 24, sourceWidth: 3 };
+    const columns = levels(paint(points, options));
+    assert.deepEqual(columns[0], [incoming]);
+    assert.ok(columns[12].includes(turn));
+    assert.ok(columns.flat().includes(min) && columns.flat().includes(max));
+    assert.ok(columns[23].includes(next));
+    assert.deepEqual(columns.slice(24), [[next], [next]]);
+    assert.deepEqual(levels(paint(points, { ...options, width: 5, start: 10 / 24 })), columns.slice(10, 15));
+  }
+  const aroundEqualExits = [single(-1, 6), aggregate(0, 0, 15, 6)];
+  const both = levels(paint(aroundEqualExits, { width: 32, dt: 1 / 31 }));
+  assert.deepEqual([both[0], both[6], both[21], both[30], both[31]], [[6], [0, 1], [14, 15], [6, 7], []]);
+});
