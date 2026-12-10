@@ -1,10 +1,12 @@
 # SDS timeline rendering
 
-Three corrections are implemented in the shared viewer. The layout for inline timeslot numbers is open. Verification used the HTML report and the VS Code example extension on macOS. The build used for the reported screenshot still needs a direct comparison.
+The rendering and navigation corrections are implemented in the shared viewer. The layout for inline timeslot numbers is open. Verification used the HTML report and the VS Code example extension on macOS. The build used for the reported screenshot still needs a direct comparison.
 
 ## Time grid alignment
 
 The ruler and all lanes share the same tick columns. In the HTML report, 41 ticks aligned across five canvases at display scales of 100%, 125% and 200%. [Timeline grid](GuiSpec.md#timeline-time-grid)
+
+In the Moonshine report, a vertical wheel event at the intersection of a grid line and a row resize handle scrolled the signal list by 55 px. The handler now uses the ruler bounds even over a resize handle or the timeline side of the sidebar divider. The same gesture zooms around the pointer there and scrolls the signal rows in the sidebar. [Wheel navigation](GuiSpec.md#gui-layout)
 
 ### Slot projection correction
 

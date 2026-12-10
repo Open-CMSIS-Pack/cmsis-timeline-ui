@@ -878,6 +878,7 @@
       });
       this.bindTimeline(this.ruler);
       this.bindTimeline(this.scroll);
+      this.bindTimelineWheel();
       this.listen(this.scroll,
         'scroll',
         () => {
@@ -2684,6 +2685,38 @@
       this.pointerLookup = null;
       this.queueDraw();
     }
+    bindTimelineWheel() {
+      const onWheel = e => {
+        const rect = this.ruler.getBoundingClientRect();
+        if (!rect.width || e.clientX < rect.left) return;
+        // Resize handles span column boundaries. Route wheel input by its position.
+        e.preventDefault();
+        if (this.dragging || e.clientX >= rect.right) return;
+        const fraction = (e.clientX - rect.left) / rect.width;
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.width : 1;
+        const pan = e.shiftKey || (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY));
+        if (!e.deltaY && !(pan && e.deltaX)) return;
+        if (pan) {
+          const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+          this.navigate(this.start + ((d * unit) / rect.width) * this.span, this.span, false);
+        } else {
+          const delta = clamp(e.deltaY * unit, -250, 250);
+          // WheelEvent has no device ID. Preserve continuous precision input and
+          // halve the old logarithmic gain for detents and line/page scrolling.
+          const coarse = e.ctrlKey ? 0 : e.deltaMode === 1 || e.deltaMode === 2 ? 1 :
+            clamp((Math.abs(delta) - 12) / 28, 0, 1);
+          this.zoom(Math.exp(-delta * (0.0045 - 0.0015 * coarse)), fraction, false);
+        }
+        if (this.uiEventVersion === UI_EVENT_VERSION) this.sendUiEvent('wheel', {
+          deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, anchor: fraction,
+          action: pan ? 'pan' : 'zoom', start: this.start, span: this.span, viewportRevision: this.revision,
+          ...mouseModifiers(e),
+        });
+        this.rememberView();
+      };
+      for (const surface of [this.scroll, this.rulerRow, this.split])
+        this.listen(surface, 'wheel', onWheel, { passive: false });
+    }
     bindTimeline(surface) {
       let lastClickTrack, previousClickTrack;
       for (const phase of ['down', 'move', 'up', 'cancel']) {
@@ -2699,37 +2732,6 @@
         }, {capture: true, passive: true});
       }
       this.listen(surface, 'contextmenu', e => { if (this.timelinePosition(e)) e.preventDefault(); });
-      this.listen(surface,
-        'wheel',
-        (e) => {
-          const position = this.timelinePosition(e);
-          if (!position) return;
-          e.preventDefault();
-          if (this.dragging) return;
-          const { rect, fraction } = position;
-          const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.width : 1;
-          const pan = e.shiftKey || (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY));
-          if (!e.deltaY && !(pan && e.deltaX)) return;
-          if (pan) {
-            const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-            this.navigate(this.start + ((d * unit) / rect.width) * this.span, this.span, false);
-          } else {
-            const delta = clamp(e.deltaY * unit, -250, 250);
-            // WheelEvent has no device ID. Preserve continuous precision input and
-            // halve the old logarithmic gain for detents and line/page scrolling.
-            const coarse = e.ctrlKey ? 0 : e.deltaMode === 1 || e.deltaMode === 2 ? 1 :
-              clamp((Math.abs(delta) - 12) / 28, 0, 1);
-            this.zoom(Math.exp(-delta * (0.0045 - 0.0015 * coarse)), fraction, false);
-          }
-          if (this.uiEventVersion === UI_EVENT_VERSION) this.sendUiEvent('wheel', {
-            deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, anchor: fraction,
-            action: pan ? 'pan' : 'zoom', start: this.start, span: this.span, viewportRevision: this.revision,
-            ...mouseModifiers(e),
-          });
-          this.rememberView();
-        },
-        { passive: false },
-      );
       this.listen(surface, 'pointermove', (e) => {
         if (this.dragging) return;
         const position = this.timelinePosition(e);

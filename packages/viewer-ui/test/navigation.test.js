@@ -73,14 +73,14 @@ function viewerFixture() {
     canvas: { getBoundingClientRect: () => ({ top: 20 }) },
   };
   const calls = [];
-  const surface = {
-    scrollTop: 0,
-    addEventListener(event, listener) {
-      this[event] = listener;
-    },
-  };
+  function addEventListener(event, listener) {
+    this[event] = listener;
+  }
+  const surface = { scrollTop: 0, addEventListener };
   const v = Object.assign(Object.create(Viewer.prototype), {
     ruler: { getBoundingClientRect: () => ({ left: 100, right: 600, width: 500 }) },
+    rulerRow: { addEventListener },
+    split: { addEventListener },
     root: { focus() {} },
     navigationTracks: new WeakMap([[slot, track]]),
     scroll: surface,
@@ -112,6 +112,7 @@ function viewerFixture() {
     },
   });
   v.bindTimeline(surface);
+  v.bindTimelineWheel();
   function event(area, x = 200, plot = slot) {
     const classes =
       {
@@ -120,6 +121,7 @@ function viewerFixture() {
         heading: ['.sv-statistics'],
         sidebar: ['.sv-left'],
         grip: ['.sv-grip'],
+        split: ['.sv-split'],
       }[area] || [];
     return {
       button: 0,
@@ -152,10 +154,32 @@ test('the shared time axis handles wheel navigation across the filmstrip, header
     surface.wheel({ ...event(area), deltaX: -25, deltaY: 1 });
     assert.deepEqual([v.start, v.span], [-50, 1000]);
   }
-  for (const sample of [event('sidebar'), event('grip'), event('background', 99), event('background', 600)]) {
-    surface.wheel({ ...sample, deltaX: 0, deltaY: 100 });
+  for (const sample of [event('sidebar', 70), event('grip', 99), event('background', 99)]) {
+    const wheel = { ...sample, deltaX: 0, deltaY: 100 };
+    surface.wheel(wheel);
+    assert.ok(!wheel.prevented, 'the sidebar keeps native wheel scrolling');
     assert.deepEqual([v.start, v.span], [-50, 1000]);
   }
+});
+
+test('wheel zoom includes resize handles from the first to the last timeline column', () => {
+  const { v, surface, event } = viewerFixture();
+  for (const [receiver, area, x] of [
+    [v.split, 'split', 100], [surface, 'grip', 200], [surface, 'grip', 599.5], [v.rulerRow, 'ruler', 300],
+  ]) {
+    v.navigate(0, 1000);
+    const wheel = { ...event(area, x), deltaX: 0, deltaY: -40 };
+    receiver.wheel(wheel);
+    assert.equal(wheel.prevented, true);
+    assert.ok(v.span < 1000);
+    const anchor = (x - 100) / 500;
+    assert.ok(Math.abs(v.start + anchor * v.span - anchor * 1000) < 1e-9);
+  }
+  const span = v.span;
+  const gutter = { ...event('background', 600), deltaX: 0, deltaY: 40 };
+  surface.wheel(gutter);
+  assert.equal(gutter.prevented, true, 'the right gutter cannot scroll signal rows');
+  assert.equal(v.span, span);
 });
 
 test('two coarse wheel events reproduce one old zoom step and precision gestures remain continuous', () => {

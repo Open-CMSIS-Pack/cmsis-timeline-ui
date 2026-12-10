@@ -110,7 +110,9 @@ Place the toolbar above the sidebar and timeline. Start the sidebar at about ⅛
 | Wheel | Anchor zoom at pointer fraction `f = (clientX − rulerLeft) / rulerWidth`. For new span `S′`, use `start′ = start + f × (S − S′)`. Shift-wheel pans by `d × S / rulerWidth` using the dominant delta. Predominantly horizontal wheel input also pans unless Ctrl is held. |
 | Video gestures | A sidebar preview click opens the player. A primary double-click inside a painted filmstrip crop opens its frame. Use the originating lane and frame time for hit testing. |
 
-Convert wheel deltas to CSS pixels using factors 1 (pixel), 16 (line) or ruler width (page). For zoom, `d = clamp(deltaYInPixels, −250, 250)` and `S′ = S × exp(g × d)`. Use `g = 0.0045` for Ctrl zoom or pixel input up to 12 px, `0.003` for line/page or ordinary pixel input of at least 40 px. Interpolate linearly by absolute pixel delta between 12 and 40. Sidebar controls, resize handles and positions outside the ruler handle their own input.
+Route wheel input by the pointer's horizontal position. Across the ruler width, grid lines, row resize handles and the timeline side of the sidebar divider all use timeline navigation. Only wheel input over the sidebar scrolls signal rows vertically. Dragging a resize handle still resizes its row or column.
+
+Convert wheel deltas to CSS pixels using factors 1 (pixel), 16 (line) or ruler width (page). For zoom, `d = clamp(deltaYInPixels, −250, 250)` and `S′ = S × exp(g × d)`. Use `g = 0.0045` for Ctrl zoom or pixel input up to 12 px, `0.003` for line/page or ordinary pixel input of at least 40 px. Interpolate linearly by absolute pixel delta between 12 and 40.
 
 ### GUI interaction
 
