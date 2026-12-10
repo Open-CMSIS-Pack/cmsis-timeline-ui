@@ -100,17 +100,22 @@ function paint(points, options) {
           for (let row = Math.min(y1, y2); row < Math.max(y1, y2); ++row) {
             if (visible(Math.abs(row + 0.5 - y1))) columns[col]?.set(22 - row, this.strokeStyle);
           }
-        } else {
+        } else if (y1 === y2 && Number.isInteger(x1) && Number.isInteger(x2)) {
           const row = y1 - 0.5;
-          assert.ok(y1 === y2 && Number.isInteger(row) && Number.isInteger(x1) && Number.isInteger(x2));
+          assert.ok(Number.isInteger(row));
           for (let col = Math.min(x1, x2); col < Math.max(x1, x2); ++col) {
             if (visible(Math.abs(col + 0.5 - x1))) columns[col]?.set(22 - row, this.strokeStyle);
+          }
+        } else {
+          for (let col = Math.max(0, Math.ceil(x1 - 0.5)); col <= Math.min(width - 1, x2 - 0.5); col++) {
+            const row = Math.round(y1 - 0.5 + (y2 - y1) * ((col + 0.5 - x1) / (x2 - x1)));
+            columns[col].set(22 - row, this.strokeStyle);
           }
         }
       }
     },
   };
-  viewer.drawXY(ctx, block, 'trace', width, 30, options.palette || {}, { st: { id: 'sensor' }, ids: ['trace'] });
+  viewer.drawXY(ctx, block, 'trace', width, 30, options.palette || {}, options.track ?? { st: { id: 'sensor' }, ids: ['trace'] });
   return columns;
 }
 
@@ -284,8 +289,7 @@ test('a cached column retains intermediate holds on both sides of the reported e
 test('zoom previews ramp to the exit in either direction and a fine reply restores exact steps', () => {
   const coarse = [aggregate(0, 1, 8, 8), aggregate(1, 1, 8, 1)];
   const options = { width: 18, sourceWidth: 3, dt: 1 / 8 };
-  const expected = [[1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8],
-    [8], [7, 8], [6, 7], [5, 6], [4, 5], [3, 4], [2, 3], [1, 2], [], []];
+  const expected = [[1], [2], [3], [4], [5], [6], [7], [8], [8], [7], [6], [5], [4], [3], [2], [1], [], []];
   for (const dpr of [1, 1.25]) assert.deepEqual(levels(paint(coarse, { ...options, dpr })), expected);
   assert.deepEqual(levels(paint(coarse, { ...options, width: 5, start: 5 / 8 })), expected.slice(5, 10));
   const discrete = paint(coarse, { ...options, mode: 'Discrete' });
@@ -297,16 +301,32 @@ test('zoom previews ramp to the exit in either direction and a fine reply restor
     [[1], [1], [1, 2, 3, 4, 5, 6, 7, 8], [8], [1, 2, 3, 4, 5, 6, 7, 8], []]);
 });
 
+test('only visible cached zoom geometry marks a lane and uses the subdued preview colour', () => {
+  const points = [aggregate(0, 1, 8, 8)];
+  function draw(dt, start = 0) {
+    const track = { ids: ['trace'], zoomPreview: false };
+    const strokes = [];
+    paint(points, { width: 8, sourceWidth: 1, start, dt, dpr: 1.25, strokes, track });
+    return { track, strokes };
+  }
+  const preview = draw(1 / 8);
+  assert.equal(preview.track.zoomPreview, true);
+  assert.ok(preview.strokes.some(run => run.colour.includes('65%') &&
+    run.segments.some(([x1, y1, x2, y2]) => x1 !== x2 && y1 !== y2)));
+  assert.equal(draw(1).track.zoomPreview, false);
+  assert.equal(draw(1 / 8, 4).track.zoomPreview, false);
+});
+
 test('a zoom preview uses the carry, visits both extrema and holds the exit across a gap', () => {
   const points = [single(-1, 7), aggregate(0, 2, 9, 5, true), single(2, 5)];
   const options = { width: 28, sourceWidth: 3, dt: 1 / 13 };
   const columns = paint(points, options);
   // The shorter path is 7 -> 9 -> 2 -> 5, travelling 2 + 7 + 3 levels in 12 pixels.
-  for (const [x, values] of [[0, [7]], [2, [8, 9]], [9, [2, 3]], [12, [4, 5]], [25, [5]], [26, [5]]])
+  for (const [x, values] of [[0, [7]], [2, [9]], [9, [2]], [12, [5]], [25, [5]], [26, [5]]])
     assert.deepEqual([...columns[x].keys()].sort((a, b) => a - b), values);
   assert.equal(columns[12].get(5), overflowColour);
   assert.equal(columns[25].get(5), overflowColour);
-  assert.equal(columns[26].get(5), signalColour);
+  assert.equal(columns[26].get(5), `color-mix(in srgb, ${signalColour} 65%, transparent)`);
   assert.equal(columns[27].size, 0);
 });
 
@@ -333,5 +353,5 @@ test('zoom previews retain peaks and troughs outside both neighbouring exits', (
   }
   const aroundEqualExits = [single(-1, 6), aggregate(0, 0, 15, 6)];
   const both = levels(paint(aroundEqualExits, { width: 32, dt: 1 / 31 }));
-  assert.deepEqual([both[0], both[6], both[21], both[30], both[31]], [[6], [0, 1], [14, 15], [6, 7], []]);
+  assert.deepEqual([both[0], both[6], both[21], both[30], both[31]], [[6], [0], [15], [6], []]);
 });

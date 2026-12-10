@@ -395,6 +395,7 @@ class TimelineLane extends RowObject {
     const selected = inspectingAudio ? viewer.details.get(this.st.id) : null;
     const filmstrip = !this.info && this.st?.kind === 'image';
     if (!filmstrip) this.drawRanges(ctx, ranges, h, dt, selected);
+    this.zoomPreview = false;
     for (const id of this.ids) {
       const block = viewer.blocks.get(id);
       const renderer = viewer.renderers.get(id);
@@ -409,6 +410,12 @@ class TimelineLane extends RowObject {
       }
     }
     if (filmstrip) this.drawRanges(ctx, ranges, h, dt, selected);
+    if (this.zoomPreview && !this.previewLabel) {
+      this.previewLabel = element('span', 'sv-zoom-preview', 'Zoom preview');
+      this.slot.append(this.previewLabel);
+    }
+    if (this.previewLabel && this.previewLabel.hidden === this.zoomPreview)
+      this.previewLabel.hidden = !this.zoomPreview;
     viewer.drawCursors(ctx, w, h, this);
   }
 

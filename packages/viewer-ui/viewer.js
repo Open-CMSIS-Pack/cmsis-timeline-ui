@@ -271,7 +271,7 @@
     const nearest = Math.round(position);
     return Math.abs(position - nearest) <= 1e-9 ? nearest : position;
   }
-  function spreadZoomColumn(point, previous, left, right, width, append) {
+  function spreadZoomColumn(point, previous, left, right, append) {
     const { low, high, next, clip, overflow } = point;
     const entry = previous?.next ?? (Math.abs(low - next) >= Math.abs(high - next) ? low : high);
     // Both orders visit the same extrema. Choose the shorter path from entry to exit.
@@ -279,26 +279,17 @@
       Math.abs(entry - high) + Math.abs(low - next);
     const min = { value: low, flag: clip & 3 }, max = { value: high, flag: (clip >> 2) & 3 };
     const first = lowFirst ? min : max, second = lowFirst ? max : min;
-    const stops = [
-      { value: entry, flag: (previous?.clip >> 4) & 3 }, first, second, { value: next, flag: (clip >> 4) & 3 },
-    ];
     const distance = Math.abs(entry - first.value) + (high - low) + Math.abs(second.value - next);
-    function emit(x, value, flag) {
+    function emit(x, value, flag, connect) {
       append({ low: value, high: value, next: value, single: true, overflow,
-        clip: flag | (flag << 2) | (flag << 4) }, x);
+        clip: flag | (flag << 2) | (flag << 4), arrival: connect ? value : undefined }, x);
     }
-    // Include the predecessor just off screen so panning through a slope keeps its shape.
-    if (left >= -1) emit(left, entry, stops[0].flag);
-    let from = left, travelled = 0;
-    for (let i = 1; i < stops.length; i++) {
-      const a = stops[i - 1].value, { value: b, flag } = stops[i];
-      travelled += Math.abs(b - a);
-      const to = left + Math.round((right - left) * (travelled / distance));
-      for (let x = Math.max(-1, from + 1); x <= Math.min(width, to - 1); x++)
-        emit(x, a + (b - a) * ((x - from) / (to - from)), 0);
-      if (to >= -1 && to <= width) emit(to, b, flag);
-      from = to;
-    }
+    const position = travelled => left + Math.round((right - left) * (travelled / distance));
+    const toFirst = Math.abs(entry - first.value);
+    emit(left, entry, (previous?.clip >> 4) & 3, false);
+    emit(position(toFirst), first.value, first.flag, true);
+    emit(position(toFirst + high - low), second.value, second.flag, true);
+    emit(right, next, (clip >> 4) & 3, true);
   }
   function projectedPoints(block, start, dt, steps = false, previewWidth = 0) {
     const points = [];
@@ -335,7 +326,7 @@
       if (previewWidth && !carry && x < previewWidth && (p.low !== p.high || p.low !== p.next)) {
         const right = Math.floor(rasterPosition(block, p.x + 1, start, dt)) - 1;
         if (right > x && right >= 0) {
-          spreadZoomColumn(p, block.points[i - 1], x, right, previewWidth, append);
+          spreadZoomColumn(p, block.points[i - 1], x, right, append);
           continue;
         }
       }
@@ -346,6 +337,7 @@
     if (steps) {
       for (let i = 1; i < points.length; ++i) {
         const point = points[i], previous = points[i - 1];
+        if (point.arrival !== undefined) continue;
         if (previous.next < point.low) {
           point.low = previous.next;
           if (previous.clip & 16) point.clip |= 1;
@@ -429,11 +421,11 @@
     ],
   ];
   class XyStrokeBatch {
-    constructor(ctx) {
+    constructor(ctx, zoomPreview = false) {
       this.ctx = ctx;
       // Fractional device scales give thin strokes different edge coverage
       // from filled pixel cells, particularly when the window is zoomed out.
-      this.usePaths = Number.isInteger(ctx.getTransform().a);
+      this.usePaths = zoomPreview || Number.isInteger(ctx.getTransform().a);
       this.dashPhase = -1;
       if (this.usePaths) {
         ctx.lineWidth = 1;
@@ -462,6 +454,13 @@
         this.ctx.moveTo(x + 0.5, top);
         this.ctx.lineTo(x + 0.5, bottom + 1);
       } else this.ctx.fillRect(x, top, 1, bottom - top + 1);
+    }
+    slope(x1, y1, x2, y2, colour, left, right) {
+      if (right <= left) return;
+      this.setStyle(colour);
+      const y = x => y1 + (y2 - y1) * ((x - x1) / (x2 - x1));
+      this.ctx.moveTo(left + 0.5, y(left) + 0.5);
+      this.ctx.lineTo(right + 0.5, y(right) + 0.5);
     }
     horizontal(left, end, y, colour, dashed = false) {
       this.setStyle(colour, dashed ? left % 7 : -1);
@@ -2869,7 +2868,10 @@
         const hold = projection.steps && point.x < x && (lo < points.length || block.continuesRight && x < edge);
         if (!vertical && !hold) continue;
         const { pixel } = this.waveformScale(block, id, h);
-        const top = pixel(vertical ? point.high : point.next);
+        const next = points[lo];
+        let top = pixel(vertical ? point.high : point.next);
+        if (!vertical && next?.arrival !== undefined)
+          top += (pixel(next.arrival) - top) * ((x - point.x) / (next.x - point.x));
         const bottom = vertical ? pixel(point.low) : top;
         const gap = Math.max(0, top - y, y - bottom);
         if (gap < distance) {
@@ -3374,7 +3376,8 @@
     drawXY(ctx, block, id, w, h, palette, track) {
       if (block.min >= block.max) return;
       const dt = this.span / this.w, steps = this.drawModes.get(id) !== 'Discrete';
-      const previewWidth = steps && block.revision !== this.revision && block.dt > dt ? w : 0;
+      const zoomPreview = block.points.length > 0 && block.revision !== this.revision && block.dt > dt;
+      const previewWidth = steps && zoomPreview ? w : 0;
       const projection = block.projection;
       if (!projection || projection.start !== this.start || projection.dt !== dt ||
           projection.steps !== steps || projection.previewWidth !== previewWidth) {
@@ -3383,9 +3386,10 @@
       }
       const pts = block.projection.pts;
       const { min, max, pixel: sy } = this.waveformScale(block, id, h);
-      const c = this.colours.get(id) || colours[0];
+      const signalColour = this.colours.get(id) || colours[0];
+      const c = zoomPreview ? `color-mix(in srgb, ${signalColour} 65%, transparent)` : signalColour;
       const showOverflow = this.layerEnabled('range:4'), showClipping = this.layerEnabled('range:22');
-      const strokes = new XyStrokeBatch(ctx);
+      const strokes = new XyStrokeBatch(ctx, Boolean(previewWidth));
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i],
           next = pts[i + 1];
@@ -3408,6 +3412,13 @@
             }
           } else strokes.vertical(p.x, top, bottom, colour);
         }
+        if (next?.arrival !== undefined) {
+          // Clip before stroking: a deep zoom can place either end far outside the canvas.
+          const left = Math.max(-1, p.x + (!overflow && (clip & 48) ? 0.5 : 0));
+          const right = Math.min(w, next.x - (!overflow && showClipping && (next.clip & 15) ? 0.5 : 0));
+          strokes.slope(p.x, y, next.x, sy(next.arrival), colour, left, right);
+          continue;
+        }
         const last = next ? next.x : block.continuesRight
           ? Math.ceil(rasterPosition(block, block.width, this.start, dt))
           : p.x + 1;
@@ -3419,6 +3430,7 @@
         }
       }
       strokes.flush();
+      if (zoomPreview && track && strokes.colour !== undefined) track.zoomPreview = true;
       if ((track?.ids.includes(this.activeSignal) ? this.activeSignal : track?.ids[0]) === id) {
         ctx.font = '10px ' + palette.font;
         ctx.fillStyle = palette.text;

@@ -92,7 +92,7 @@ To add content to a source-declared row, match its `groupId` and `id`, supply `t
 
 Keep each trace’s last drawable points, ranges and decoded crops, including offscreen. Reproject immediately on pan, zoom or resize. Replace traces independently when matching results are drawable. Allow coarse steps and partial crops while loading.
 
-During zoom-in, a cached Min/Max/Next aggregate can span several display columns. In Steps mode, draw a provisional slope across that source column until the matching finer raster arrives. Single values retain their steps and Discrete retains its per-column extrema. [Audio zoom check](SdsTimelineRendering.md#audio-zoom-while-a-reply-is-pending)
+During zoom-in, a cached Min/Max/Next aggregate can span several display columns. In Steps mode, connect its estimated extrema with straight segments inside that source column. Single values retain their steps and Discrete retains its per-column extrema. Draw magnified cached traces at 65% signal opacity, keep warning colours at full strength and show **Zoom preview** once at the lower right of the lane. Restore each trace's normal appearance on its matching reply. Hide the label when the lane shows no magnified cached data. [Audio zoom check](SdsTimelineRendering.md#audio-zoom-while-a-reply-is-pending)
 
 Recover the latest visible raster after an unsuccessful send. Retry a transient viewport read failure once and preserve each lane's last drawable block while waiting. [Recovery checks](SdsTimelineRendering.md#recovering-the-fine-raster)
 

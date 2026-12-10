@@ -247,15 +247,23 @@ body,
 .sv-xy-lane .sv-plot {
   height: 100%;
 }
-.sv-lane-label {
+.sv-lane-label,
+.sv-zoom-preview {
   position: absolute;
-  top: 2px;
   right: 4px;
   max-width: calc(100% - 8px);
   padding: 0 3px;
   background: var(--sv-bg);
   font-size: 11px;
   pointer-events: none;
+}
+.sv-lane-label {
+  top: 2px;
+}
+.sv-zoom-preview {
+  bottom: 2px;
+  color: var(--sv-muted);
+  white-space: nowrap;
 }
 .sv-status[hidden] {
   display: none;

@@ -735,6 +735,24 @@ test('Shift-click applies the pointer hysteresis and places the marker on a conf
   assert.deepEqual(calls.at(-1), ['marker', 220]);
 });
 
+test('a zoom preview picks the overlaid channel nearest to the painted slope', () => {
+  const { v, track } = viewerFixture();
+  track.ids = ['flat', 'ramp'];
+  track.canvas.clientHeight = 100;
+  v.names.set(1, 'xy');
+  Object.assign(v, { w: 10, span: 10, start: 0, scales: new Map(), panels: new Map(), blocks: new Map() });
+  for (const id of track.ids) {
+    v.signalMap.set(id, { graphType: 1 });
+    const pts = id === 'flat' ? [{ x: 0, next: 1000 }] : [{ x: 0, next: 0 }, { x: 8, arrival: 3000, next: 3000 }];
+    v.blocks.set(id, { min: 0, max: 4095, t0: 0, dt: 1, width: 10, continuesRight: true,
+      projection: { start: 0, dt: 1, steps: true, pts } });
+  }
+  const { pixel } = v.waveformScale(v.blocks.get('ramp'), 'ramp', 100);
+  const laneTop = track.canvas.getBoundingClientRect().top;
+  assert.equal(v.snapSignalAt(track, 4, laneTop + pixel(1500)), 'ramp');
+  assert.equal(v.snapSignalAt(track, 4, laneTop + pixel(1000)), 'flat');
+});
+
 test('overlaid channels snap to the nearest painted waveform and ignore an old reply', async () => {
   const { v, surface, event, track, calls } = viewerFixture();
   const requests = [];
