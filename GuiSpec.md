@@ -31,7 +31,7 @@ Settings apply within the assignment. Saved choices override catalogue `hidden` 
 
 | Host option | Values and defaults |
 | --- | --- |
-| `availableActions`, `visibleActions` | Toolbar action ID arrays. By default all applicable actions are available and `in,out,fit,end` are visible. `availableActions` limits either visible list. |
+| `availableActions`, `visibleActions` | Toolbar action ID arrays. `availableActions` limits both the toolbar and **…**. `visibleActions` supplies the initial checkmarks and defaults to `in,out,fit,end`. The backend can override individual defaults at registration. |
 | `rulerPosition`, `zoomAnchor`, `fitScope` | `top` or `bottom` (default). `marker` (default, center if offscreen) or `center`. `all` (default) omits stream IDs on Fit, `displayed` sends selected IDs. |
 | `minimumSidebarWidth`, `statusBar`, `viewState` | Sidebar minimum defaults to 80 CSS px (override ≥ 20). Status bar defaults visible. [Saved state](InterfaceSpec.md#presentation-state) |
 | `waveformRows` | Optional array of signal IDs for [dedicated waveform rows](#dedicated-waveform-rows). Defaults to an empty array. |
@@ -39,7 +39,7 @@ Settings apply within the assignment. Saved choices override catalogue `hidden` 
 | `transport` | Optional WebSocket-like object or zero-argument factory in place of `endpoint`. Settable `binaryType='arraybuffer'`, `onopen,onmessage,onclose,onerror`, `readyState`, `send(jsonText)`, `close()`. Register on open or immediately if already open (state 1). Deliver JSON text, decoded control objects or binary ArrayBuffers as `event.data`. A successful send may return `undefined`, as on a WebSocket. A transport may return `false` or throw to report a refused send. |
 | `hostEvents,onAction,onReady,focused,readOnly` | Desktop `hostEvents:true` routes shell actions/state through the worker. Browser `onAction(message)` handles synchronous actions such as popups. `onReady(view)` runs after the first catalogue on each registration, including reconnects. A focused presentation uses `{id,inputs,title?}`. `readOnly:true` restricts profile editing controls. |
 
-Generic toolbar IDs are `streams`, `in`, `out`, `fit`, `end`, `prev`, `next`, `prevEdge`, `nextEdge`, `snap`, `marker`, `cursor`, `labels`, `guides`, `center`, `freeze` and `export`.
+Toolbar IDs are `streams`, `addTag`, `in`, `out`, `fit`, `pauseUpdates`, `end`, `prev`, `next`, `prevEdge`, `nextEdge`, `snap`, `marker`, `cursor`, `labels`, `guides`, `center`, `freeze` and `export`.
 
 ### Application and GUI classes
 
@@ -170,6 +170,8 @@ Draw each ruler tick and its grid line at the same horizontal position in every 
 ### Toolbar
 
 Use one ordered action list for toolbar and menu. Provide stream multi-select. Fix `…` at the right edge and scroll only command groups. Separate nonempty groups vertically on the toolbar and horizontally in the menu. Right-align checkboxes and apply changes immediately. Clamp menus to the view. Support keyboard navigation. [Action IDs and defaults](#host-options)
+
+Apply the backend's `enabled` and `visible` defaults at registration. **…** lists every enabled, applicable action. Checked entries also appear on the toolbar. User changes take precedence over initial visibility until the user resets the display. Without a declaration, **Pause Viewport Updates** is absent from both places. [JSON example and precedence](InterfaceSpec.md#toolbar-configuration)
 
 ### Cursor readout
 
@@ -326,7 +328,7 @@ Open with the exported zoom, marker and visibility, including a detached window�
 
 For the SDS layout, the host passes `rulerPosition:"top"`, `zoomAnchor:"center"`, `fitScope:"displayed"` and `visibleActions:["streams","in","out","fit","prev","next","addTag"]`. Offer tag creation for sources with the `addTagFile` capability in editable views. [Mount options](#host-options)
 
-Only the SDS demo's VS Code host adds `pauseUpdates` to `visibleActions` for recording panels. Comparisons, HTML reports and other shipped hosts omit it. This opt-in uses the host configuration and requires no backend capability or new RPC. **Pause Viewport Updates** holds the panel's cached graphs and ranges while the user zooms or pans. **Resume Viewport Updates** requests the visible lanes at the current zoom. [SDS demo verification](SdsTimelineRendering.md#audio-zoom-while-a-reply-is-pending)
+The live SDS demo backend enables and shows `pauseUpdates` in its registration catalogue. Comparisons and HTML reports omit it. **Pause Viewport Updates** holds the panel's cached graphs and ranges while the user zooms or pans. **Resume Viewport Updates** requests the visible lanes at the current zoom. [SDS demo verification](SdsTimelineRendering.md#audio-zoom-while-a-reply-is-pending)
 
 ### SDS time-slot display
 

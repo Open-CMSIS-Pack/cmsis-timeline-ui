@@ -245,6 +245,17 @@ test('assigning an SDS group exposes its InfoLane even when it has no scalar sig
   }), [{ x1: 0, x2: 0, what: 0x17 }]);
 });
 
+test('the live SDS toolbar profile reaches assigned views and stays out of offline captures', async t => {
+  const { openSource } = require('..');
+  const { project } = await fixture(t, [fields]);
+  const live = await openSource({ path: project, label: 'demo', waitForIndex: true });
+  t.after(() => live.dispose());
+  const catalogue = live.catalogue();
+  const assigned = catalogueForSelection(catalogue, new Set([catalogue.signals[0].id]));
+  assert.deepEqual(assigned.toolbar, { pauseUpdates: { enabled: true, visible: true } });
+  assert.equal((await live.exportCapture({}, {})).catalogue.toolbar, undefined);
+});
+
 test('SDS declares a visible Timeslots lane when the first indexed block arrives', async (t) => {
   const { openSource } = require('..');
   const { root, project } = await fixture(t, [{ ...fields, blocks: [] }]);

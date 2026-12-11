@@ -646,7 +646,7 @@
       this.el.append(actions);
       viewer.buttons = new Map();
       for (const list of groups) {
-        const shown = list.filter((a) => viewer.visibleActions.has(a[0]) && viewer.available(a[0]));
+        const shown = list.filter(([id]) => viewer.available(id) && viewer.actionVisible(id));
         if (!shown.length) continue;
         const g = element('div', 'sv-toolgroup');
         actions.append(g);
@@ -802,7 +802,7 @@
       this.streamOrder = new Map();
       this.colours = new Map();
       this.signalModes = new Map();
-      this.visibleActions = new Set(options.visibleActions || defaultActions);
+      this.toolbarVisibility = new Map();
       this.flags = { cursor: true, marker: true, labels: true, snap: false, guides: false, freeze: false };
       this.restoreLayers(options.viewState?.timelineLayers);
       this.tracks = [];
@@ -973,6 +973,10 @@
         if (this.life !== myLife) return;
         this.clearViewportSendRetry();
         this.sessionId = null;
+        this.toolbarConfig = undefined;
+        this.viewportUpdatesPaused = false;
+        this.closeMenu();
+        this.toolbarLayout();
         this.timeSlotActions.clear();
         this.timeSlotHighlights.clear();
         this.queueDraw();
@@ -1019,6 +1023,9 @@
       if (m.type === 'registered') {
         this.clearViewportSendRetry();
         this.viewportUpdatesPaused = false;
+        if (this.sourceId !== m.sourceId) this.toolbarVisibility.clear();
+        this.toolbarConfig = structuredClone(m.catalogue?.toolbar);
+        this.closeMenu();
         this.timeSlotActions.clear();
         this.timeSlotHighlights.clear();
         this.activeTimeSlotScope = undefined;
@@ -1783,9 +1790,20 @@
       const caps = this.catalogue.capabilities;
       return Array.isArray(caps) ? caps.includes(method) : Boolean(caps?.[method]);
     }
+    toolbarSetting(id, key) {
+      const rule = this.toolbarConfig?.[id];
+      const value = typeof rule === 'boolean' ? rule : rule?.[key];
+      return typeof value === 'boolean' ? value : undefined;
+    }
+    actionVisible(id) {
+      return this.toolbarVisibility.get(id) ?? this.toolbarSetting(id, 'visible') ??
+        (this.options.visibleActions || defaultActions).includes(id);
+    }
     available(id) {
       if (this.options.availableActions && !this.options.availableActions.includes(id)) return false;
-      if (id === 'pauseUpdates') return !this.options.readOnly && !!this.options.visibleActions?.includes(id);
+      const enabled = this.toolbarSetting(id, 'enabled');
+      if (enabled === false) return false;
+      if (id === 'pauseUpdates') return enabled === true && !this.options.readOnly;
       if (this.options.focused && (id === 'streams' || id === 'addTag')) return false;
       if (id === 'freeze') return this.capable('freeze');
       if (id === 'addTag') return this.capable('addTagFile') && !this.options.readOnly;
@@ -1859,10 +1877,9 @@
         for (const [id, label] of g)
           items.push({
             label,
-            checked: this.visibleActions.has(id),
+            checked: this.actionVisible(id),
             click: () => {
-              if (this.visibleActions.has(id)) this.visibleActions.delete(id);
-              else this.visibleActions.add(id);
+              this.toolbarVisibility.set(id, !this.actionVisible(id));
               this.toolbarLayout();
               this.menuConfig(this.config);
             },
@@ -2386,7 +2403,7 @@
       }
       if (!st && !id) {
         this.timeSlotOverlays.clear();
-        this.visibleActions = new Set(this.options.visibleActions || defaultActions);
+        this.toolbarVisibility.clear();
         this.restoreLayers();
         this.flags.snap = false;
         this.toolbarLayout();

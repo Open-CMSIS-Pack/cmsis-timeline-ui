@@ -18,7 +18,7 @@ An aggregate supplies its minimum, maximum and exit value, with no timestamps fo
 
 Verified in the Moonshine recording with **AudioIn** and **ModelOut**. After the waveform loads, select **Pause Viewport Updates** beside **Zoom to Fit** and zoom in. The **Zoom preview** label stays visible on the enlarged waveform. **Resume Viewport Updates** loads finer samples for the same interval. The label disappears when they arrive.
 
-The SDS demo host enables the button for desktop recording panels through `visibleActions`. The pause applies to one panel. It cancels outstanding viewport requests, ignores late replies and keeps the last graphs and slot ranges for zooming and panning. Resuming requests the current interval and visible lanes once. [Toolbar configuration](GuiSpec.md#sds-layout-and-controls) · [Pause and resume tests](packages/viewer-ui/test/signal-lanes.test.js)
+The SDS demo backend declares `"pauseUpdates": {"enabled": true, "visible": true}` under `toolbar` in its registration catalogue. Without an opt-in the button is absent from the toolbar and **…**. The pause applies to one panel. It cancels outstanding viewport requests, ignores late replies and keeps the last graphs and slot ranges for zooming and panning. Resuming requests the current interval and visible lanes once. [Toolbar configuration](InterfaceSpec.md#toolbar-configuration) · [Pause and resume tests](packages/viewer-ui/test/signal-lanes.test.js)
 
 ### Recovering the fine raster
 
