@@ -36,7 +36,7 @@ Settings apply within the assignment. Saved choices override catalogue `hidden` 
 | `minimumSidebarWidth`, `statusBar`, `viewState` | Sidebar minimum defaults to 80 CSS px (override ≥ 20). Status bar defaults visible. [Saved state](InterfaceSpec.md#presentation-state) |
 | `waveformRows` | Optional array of signal IDs for [dedicated waveform rows](#dedicated-waveform-rows). Defaults to an empty array. |
 | `infoLanes` | Optional array of local [InfoLane definitions](#infolane). |
-| `transport` | Optional WebSocket-like object or zero-argument factory in place of `endpoint`. Settable `binaryType='arraybuffer'`, `onopen,onmessage,onclose,onerror`, `readyState`, `send(jsonText)`, `close()`. Register on open or immediately if already open (state 1). Deliver JSON text, decoded control objects or binary ArrayBuffers as `event.data`. |
+| `transport` | Optional WebSocket-like object or zero-argument factory in place of `endpoint`. Settable `binaryType='arraybuffer'`, `onopen,onmessage,onclose,onerror`, `readyState`, `send(jsonText)`, `close()`. Register on open or immediately if already open (state 1). Deliver JSON text, decoded control objects or binary ArrayBuffers as `event.data`. A successful send may return `undefined`, as on a WebSocket. A transport may return `false` or throw to report a refused send. |
 | `hostEvents,onAction,onReady,focused,readOnly` | Desktop `hostEvents:true` routes shell actions/state through the worker. Browser `onAction(message)` handles synchronous actions such as popups. `onReady(view)` runs after the first catalogue on each registration, including reconnects. A focused presentation uses `{id,inputs,title?}`. `readOnly:true` restricts profile editing controls. |
 
 Generic toolbar IDs are `streams`, `in`, `out`, `fit`, `end`, `prev`, `next`, `prevEdge`, `nextEdge`, `snap`, `marker`, `cursor`, `labels`, `guides`, `center`, `freeze` and `export`.
@@ -92,6 +92,10 @@ To add content to a source-declared row, match its `groupId` and `id`, supply `t
 
 Keep each trace’s last drawable points, ranges and decoded crops, including offscreen. Reproject immediately on pan, zoom or resize. Replace traces independently when matching results are drawable. Allow coarse steps and partial crops while loading.
 
+During zoom-in, a cached Min/Max/Next aggregate can span several display columns. In Steps mode, connect its estimated extrema with straight segments inside that source column. Single values retain their steps and Discrete retains its per-column extrema. Draw magnified cached traces at 65% signal opacity, keep warning colours at full strength and show **Zoom preview** once at the lower right of the lane. Restore each trace's normal appearance on its matching reply. Hide the label when the lane shows no magnified cached data. [Audio zoom check](SdsTimelineRendering.md#audio-zoom-while-a-reply-is-pending)
+
+Recover the latest visible raster after an unsuccessful send. Retry a transient viewport read failure once and preserve each lane's last drawable block while waiting. [Recovery checks](SdsTimelineRendering.md#recovering-the-fine-raster)
+
 After idle, dispatch the first viewport request by the end of the input task. During navigation, send the latest pending viewport on the first animation frame at least 16 ms after the last dispatch, even under timer throttling. Draw from cache at display refresh rate. [Reply matching](InterfaceSpec.md#delivery-and-failures)
 
 ### GUI layout
@@ -106,7 +110,9 @@ Place the toolbar above the sidebar and timeline. Start the sidebar at about ⅛
 | Wheel | Anchor zoom at pointer fraction `f = (clientX − rulerLeft) / rulerWidth`. For new span `S′`, use `start′ = start + f × (S − S′)`. Shift-wheel pans by `d × S / rulerWidth` using the dominant delta. Predominantly horizontal wheel input also pans unless Ctrl is held. |
 | Video gestures | A sidebar preview click opens the player. A primary double-click inside a painted filmstrip crop opens its frame. Use the originating lane and frame time for hit testing. |
 
-Convert wheel deltas to CSS pixels using factors 1 (pixel), 16 (line) or ruler width (page). For zoom, `d = clamp(deltaYInPixels, −250, 250)` and `S′ = S × exp(g × d)`. Use `g = 0.0045` for Ctrl zoom or pixel input up to 12 px, `0.003` for line/page or ordinary pixel input of at least 40 px. Interpolate linearly by absolute pixel delta between 12 and 40. Sidebar controls, resize handles and positions outside the ruler handle their own input.
+Route wheel input by the pointer's horizontal position. Across the ruler width, grid lines, row resize handles and the timeline side of the sidebar divider all use timeline navigation. Only wheel input over the sidebar scrolls signal rows vertically. Dragging a resize handle still resizes its row or column.
+
+Convert wheel deltas to CSS pixels using factors 1 (pixel), 16 (line) or ruler width (page). For zoom, `d = clamp(deltaYInPixels, −250, 250)` and `S′ = S × exp(g × d)`. Use `g = 0.0045` for Ctrl zoom or pixel input up to 12 px, `0.003` for line/page or ordinary pixel input of at least 40 px. Interpolate linearly by absolute pixel delta between 12 and 40.
 
 ### GUI interaction
 
@@ -159,11 +165,15 @@ Media groups offer Play/Pause. The active clock drives the green marker. Offer s
 
 Use common vertical grid lines and show time/div on the ruler. For target interval `span × 105 / width` (CSS px), round up to 1, 2, 5 or 7 per decade. From 45 s, round up to 1, 2, 5, 10, 15, 30 min, 1, 2, 4, 6, 12 h, or 1, 2, 7, 14 days. Beyond that sequence use decimal steps.
 
+Draw each ruler tick and its grid line at the same horizontal position in every timeline lane. SDS slot outlines follow block boundaries, which can fall between ticks. [SDS rendering checks](SdsTimelineRendering.md#time-grid-alignment)
+
 ### Toolbar
 
 Use one ordered action list for toolbar and menu. Provide stream multi-select. Fix `…` at the right edge and scroll only command groups. Separate nonempty groups vertically on the toolbar and horizontally in the menu. Right-align checkboxes and apply changes immediately. Clamp menus to the view. Support keyboard navigation. [Action IDs and defaults](#host-options)
 
 ### Cursor readout
+
+On every repaint, clear the complete backing bitmap of each visible lane and the ruler in device pixels. Draw the new frame in CSS coordinates within its own cell. At fractional display scales, verify that moving the cursor clears its former bottom pixel and preserves the separator and the lane below. [Cursor trail check](SdsTimelineRendering.md#cursor-trails-at-lane-boundaries)
 
 With Snap off, move the pointer line on every move and start `cursor` in the input task even with throttled timers. While busy retain only the latest pending position. Paint each result at its queried position on the next paint (`X` for a confirmed miss) and immediately service the pending read. Invalidate stale results on lane exit, channel or Snap mode change, or session retirement.
 
@@ -235,9 +245,11 @@ For each XY lane with a drawable scale, label the upper limit at the top left an
 
 1. Process points in increasing X, across encoded series boundaries. In Steps draw one inclusive vertical at X spanning previous exit (if present) and current `min,max,next`. Equal endpoints occupy one pixel. Single `Y` supplies all three values. Incoming 20 plus triple `(7,12,4)` spans 4–20 and exits at 4.
 2. Hold outgoing `next` over `[X+1, following X)`. Adjacent points have no intervening horizontal. The final point has only its vertical unless `RightContinuation` authorizes a hold to the exclusive edge. An incoming synthetic carry begins at the original raster origin without a vertical. A viewport between observations shows the carry. Discrete draws each point’s extrema and exit without joins. Timing warnings preserve data.
-3. Cache original points and geometry keyed by block, view start, display column duration and mode. Project to `floor((block.t0 + X × block.dt − viewStart) / viewDt + 10⁻⁹)`. Merge equal columns before joining the previous exit. Combine extrema/exits, preserve overflow, use the latest exit/flags and OR clipping flags tied at each extreme. Include the incoming exit’s flag if it extends a bound.
+3. Cache original points and geometry keyed by block, view start, display column duration, mode and visible preview width. Project a source column `X` to `(block.t0 − viewStart) / viewDt + X × (block.dt / viewDt)`. Snap positions within 10⁻⁹ of an integer to that integer, then floor to get the display column. Use the same projection for raster ranges and timed slice and tag items. Ceil exclusive interval ends. A point slot occupies one column. Merge equal XY columns before joining the previous exit. Combine extrema/exits, preserve overflow, use the latest exit/flags and OR clipping flags tied at each extreme. Include the incoming exit’s flag if it extends a bound.
 4. End a reprojected confirmed hold at the **original** raster end. Newly exposed time stays blank pending data. Height changes only remap geometry.
 5. Recover `v = yMin + (yMax − yMin) × code / 4095`. At CSS height `H`, map to `clamp(round(7 + (1 − (v − lo)/(hi − lo)) × (H − 15)), 0, H − 1)`. Use backing dimensions `round(cssSize × DPR)` and a DPR transform.
+
+For the provisional Steps slope, use the previous exit (including a carry) at the first display column of the aggregate and its own `next` at the last. Visit both extrema in the order with the least total change in Y, choosing the minimum first on a tie. With no predecessor, start at the extremum farthest from `next` (minimum on a tie). Allocate horizontal distance in proportion to each leg's change in Y. Preserve extrema that round to the same pixel. Only the display geometry uses these estimated positions.
 
 | Segment | Integer DPR, one-CSS-pixel stroke with butt caps | Fractional DPR, equivalent pixel cells |
 | --- | --- | --- |
@@ -313,6 +325,8 @@ Open with the exported zoom, marker and visibility, including a detached window�
 | Values | Use the [XY group layout](#xygraph-group-layout) for scalar streams and comparisons, with one stacked lane per enabled signal. Header fields appear once per block, content records in full in a table. Show class values as `2 (car)` or `7 (?)` in tables/tooltips and plot their numeric index. Unknown labels leave the block valid. |
 
 For the SDS layout, the host passes `rulerPosition:"top"`, `zoomAnchor:"center"`, `fitScope:"displayed"` and `visibleActions:["streams","in","out","fit","prev","next","addTag"]`. Offer tag creation for sources with the `addTagFile` capability in editable views. [Mount options](#host-options)
+
+Only the SDS demo's VS Code host adds `pauseUpdates` to `visibleActions` for recording panels. Comparisons, HTML reports and other shipped hosts omit it. This opt-in uses the host configuration and requires no backend capability or new RPC. **Pause Viewport Updates** holds the panel's cached graphs and ranges while the user zooms or pans. **Resume Viewport Updates** requests the visible lanes at the current zoom. [SDS demo verification](SdsTimelineRendering.md#audio-zoom-while-a-reply-is-pending)
 
 ### SDS time-slot display
 

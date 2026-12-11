@@ -20,7 +20,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ui = require('../viewer');
-const { TimelineLane } = require('../viewer-objects');
+const { snapCanvas, TimelineLane } = require('../viewer-objects');
 
 test('GUI objects share the numeric GUI version and release only their own event listeners', () => {
   const host = new ui.ViewerObject(null, 'host');
@@ -65,6 +65,26 @@ test('legacy renderer registration forwards draw and disposal through a versione
   renderer.dispose();
   renderer.dispose();
   assert.equal(retired, 1);
+});
+
+test('each repaint clears the exact backing bitmap at fractional display scales', t => {
+  globalThis.window = { devicePixelRatio: 1.25 };
+  t.after(() => { delete globalThis.window; });
+  let scaleX, scaleY, cleared;
+  const ctx = {
+    setTransform(a, b, c, d) { scaleX = a; scaleY = d; },
+    clearRect(x, y, w, h) { cleared = [x * scaleX, y * scaleY, w * scaleX, h * scaleY]; },
+  };
+  const canvas = { clientWidth: 101, clientHeight: 75, getContext: () => ctx };
+  for (const dpr of [1.25, 1.25, 1.5, 2]) {
+    window.devicePixelRatio = dpr;
+    cleared = undefined;
+    const { w, h } = snapCanvas(canvas);
+    assert.deepEqual([w, h], [101, 75]);
+    assert.deepEqual([canvas.width, canvas.height], [Math.round(w * dpr), Math.round(h * dpr)]);
+    assert.deepEqual(cleared, [0, 0, canvas.width, canvas.height]);
+    assert.deepEqual([scaleX, scaleY], [dpr, dpr]);
+  }
 });
 
 test('each group draws its own selected timeslot behind its signals', t => {

@@ -55,6 +55,8 @@
   const defaultActions = ['in', 'out', 'fit', 'end'];
   const overlaySelection = value => new Set(Array.isArray(value) ? value.filter(id => typeof id === 'string' && id) : []);
   const finite = Number.isFinite;
+  // Routes hold a request ID, retryRead for a pending retry, or null for a terminal failure.
+  const retryRead = Symbol('retry viewport read');
   const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
   const timeUnits = { ns: 1, us: 1e3, µs: 1e3, ms: 1e6, s: 1e9 };
 
@@ -263,13 +265,35 @@
   function clippingFlagsAt(bound, a, flagsA, b, flagsB) {
     return (bound === a ? flagsA : 0) | (bound === b ? flagsB : 0);
   }
-  function projectedPoints(block, start, dt, steps = false) {
+  function rasterPosition(block, column, start, dt) {
+    // Work in display columns so a large absolute timestamp cannot swallow a pixel boundary.
+    const position = (block.t0 - start) / dt + column * (block.dt / dt);
+    const nearest = Math.round(position);
+    return Math.abs(position - nearest) <= 1e-9 ? nearest : position;
+  }
+  function spreadZoomColumn(point, previous, left, right, append) {
+    const { low, high, next, clip, overflow } = point;
+    const entry = previous?.next ?? (Math.abs(low - next) >= Math.abs(high - next) ? low : high);
+    // Both orders visit the same extrema. Choose the shorter path from entry to exit.
+    const lowFirst = Math.abs(entry - low) + Math.abs(high - next) <=
+      Math.abs(entry - high) + Math.abs(low - next);
+    const min = { value: low, flag: clip & 3 }, max = { value: high, flag: (clip >> 2) & 3 };
+    const first = lowFirst ? min : max, second = lowFirst ? max : min;
+    const distance = Math.abs(entry - first.value) + (high - low) + Math.abs(second.value - next);
+    function emit(x, value, flag, connect) {
+      append({ low: value, high: value, next: value, single: true, overflow,
+        clip: flag | (flag << 2) | (flag << 4), arrival: connect ? value : undefined }, x);
+    }
+    const position = travelled => left + Math.round((right - left) * (travelled / distance));
+    const toFirst = Math.abs(entry - first.value);
+    emit(left, entry, (previous?.clip >> 4) & 3, false);
+    emit(position(toFirst), first.value, first.flag, true);
+    emit(position(toFirst + high - low), second.value, second.flag, true);
+    emit(right, next, (clip >> 4) & 3, true);
+  }
+  function projectedPoints(block, start, dt, steps = false, previewWidth = 0) {
     const points = [];
-    for (const p of block.points) {
-      const carry = p.x === -1;
-      if (carry && !steps) continue;
-      const x = carry ? Math.floor((block.t0 - start) / dt + 1e-9) - 1
-        : Math.floor((block.t0 + p.x * block.dt - start) / dt + 1e-9);
+    function append(p, x, carry = false) {
       // A separately encoded exit also contributes to this display column's extent.
       const low = Math.min(p.low, p.next), high = Math.max(p.high, p.next);
       let lowClip = 0, highClip = 0;
@@ -293,11 +317,27 @@
         prev.clip = lowClip | highClip | (p.clip & 48);
       } else points.push({ ...p, x, carry, low, high, clip: lowClip | highClip | (p.clip & 48) });
     }
+    for (let i = 0; i < block.points.length; i++) {
+      const p = block.points[i];
+      const carry = p.x === -1;
+      if (carry && !steps) continue;
+      const x = carry ? Math.floor(rasterPosition(block, 0, start, dt)) - 1
+        : Math.floor(rasterPosition(block, p.x, start, dt));
+      if (previewWidth && !carry && x < previewWidth && (p.low !== p.high || p.low !== p.next)) {
+        const right = Math.floor(rasterPosition(block, p.x + 1, start, dt)) - 1;
+        if (right > x && right >= 0) {
+          spreadZoomColumn(p, block.points[i - 1], x, right, append);
+          continue;
+        }
+      }
+      append(p, x, carry);
+    }
     // Join only finished display columns. A predecessor's exit changes the
     // vertical extent, but the hold and its clipping bits belong to this point.
     if (steps) {
       for (let i = 1; i < points.length; ++i) {
         const point = points[i], previous = points[i - 1];
+        if (point.arrival !== undefined) continue;
         if (previous.next < point.low) {
           point.low = previous.next;
           if (previous.clip & 16) point.clip |= 1;
@@ -359,6 +399,7 @@
       ['in', 'Zoom In', 'zoom-in', 'Reduce the visible time range'],
       ['out', 'Zoom Out', 'zoom-out', 'Increase the visible time range'],
       ['fit', 'Zoom to Fit', 'screen-full', 'Fit displayed streams and tags'],
+      ['pauseUpdates', 'Pause Viewport Updates', 'debug-pause', 'Keep the current raster while zooming and panning'],
       ['end', 'Jump to End', 'go-to-file', 'Show the end of the recording'],
     ],
     [
@@ -381,11 +422,11 @@
     ],
   ];
   class XyStrokeBatch {
-    constructor(ctx) {
+    constructor(ctx, zoomPreview = false) {
       this.ctx = ctx;
       // Fractional device scales give thin strokes different edge coverage
       // from filled pixel cells, particularly when the window is zoomed out.
-      this.usePaths = Number.isInteger(ctx.getTransform().a);
+      this.usePaths = zoomPreview || Number.isInteger(ctx.getTransform().a);
       this.dashPhase = -1;
       if (this.usePaths) {
         ctx.lineWidth = 1;
@@ -414,6 +455,13 @@
         this.ctx.moveTo(x + 0.5, top);
         this.ctx.lineTo(x + 0.5, bottom + 1);
       } else this.ctx.fillRect(x, top, 1, bottom - top + 1);
+    }
+    slope(x1, y1, x2, y2, colour, left, right) {
+      if (right <= left) return;
+      this.setStyle(colour);
+      const y = x => y1 + (y2 - y1) * ((x - x1) / (x2 - x1));
+      this.ctx.moveTo(left + 0.5, y(left) + 0.5);
+      this.ctx.lineTo(right + 0.5, y(right) + 0.5);
     }
     horizontal(left, end, y, colour, dashed = false) {
       this.setStyle(colour, dashed ? left % 7 : -1);
@@ -603,7 +651,11 @@
         const g = element('div', 'sv-toolgroup');
         actions.append(g);
         for (const [id, label, icon, help] of shown) {
-          const b = iconButton(icon, label + ' — ' + help, (e) => viewer.action(id, e.currentTarget), this);
+          const paused = id === 'pauseUpdates' && viewer.viewportUpdatesPaused;
+          const b = iconButton(paused ? 'debug-continue' : icon,
+            paused ? 'Resume Viewport Updates — Load the current view' : label + ' — ' + help,
+            (e) => viewer.action(id, e.currentTarget), this);
+          if (id === 'pauseUpdates') b.setAttribute('aria-pressed', !!paused);
           if (id in viewer.flags) b.setAttribute('aria-pressed', !!viewer.flags[id]);
           viewer.buttons.set(id, b);
           g.append(b);
@@ -826,6 +878,7 @@
       });
       this.bindTimeline(this.ruler);
       this.bindTimeline(this.scroll);
+      this.bindTimelineWheel();
       this.listen(this.scroll,
         'scroll',
         () => {
@@ -918,6 +971,7 @@
       };
       sock.onclose = () => {
         if (this.life !== myLife) return;
+        this.clearViewportSendRetry();
         this.sessionId = null;
         this.timeSlotActions.clear();
         this.timeSlotHighlights.clear();
@@ -940,11 +994,13 @@
       };
     }
     send(value) {
-      if (this.socket?.readyState === 1) {
-        this.socket.send(JSON.stringify(value));
-        return true;
+      if (this.socket?.readyState !== 1) return false;
+      const text = JSON.stringify(value);
+      try {
+        return this.socket.send(text) !== false;
+      } catch {
+        return false;
       }
-      return false;
     }
     call(method, params = {}) {
       if (!this.sessionId) return Promise.reject(new Error('Recording is opening'));
@@ -961,6 +1017,8 @@
     }
     message(m) {
       if (m.type === 'registered') {
+        this.clearViewportSendRetry();
+        this.viewportUpdatesPaused = false;
         this.timeSlotActions.clear();
         this.timeSlotHighlights.clear();
         this.activeTimeSlotScope = undefined;
@@ -1022,16 +1080,50 @@
         if (m.type === 'error') p.reject(Object.assign(new Error(m.message || 'Worker error'), { code: m.code }));
         else p.resolve(m.result);
       } else if (m.type === 'viewportError') {
-        const r = this.requests.get(m.requestId);
-        if (!r || r.viewportRevision !== m.viewportRevision) return;
-        this.setStatus(m.message || m.code);
-        if (m.kind === 'request') {
-          this.requests.delete(r.requestId);
-          return;
-        }
-        r.done.add(m.kind + ':' + m.targetId);
-        this.finishRequest(r);
+        this.viewportError(m);
       }
+    }
+    viewportError(m) {
+      const r = this.requests.get(m.requestId);
+      if (!r || r.viewportRevision !== m.viewportRevision) return;
+      const wholeRequest = m.kind === 'request' && m.targetId === 0;
+      const markFailed = (kind, id) => {
+        if (!wholeRequest && (m.kind !== kind || m.targetId !== id)) return false;
+        const key = kind + ':' + id;
+        if (r.done.has(key)) return false;
+        r.done.add(key);
+        return true;
+      };
+      const canRetry = key => m.code === 'readFailed' && !r.retried.has(key);
+      const affectedScopes = new Set();
+      let retry = false, terminal = false;
+      for (const scope of r.rangeScopeIds) {
+        if (!markFailed('ranges', scope) || r.viewportRevision !== this.revision) continue;
+        affectedScopes.add(scope);
+        const active = this.activeScopes.get(scope);
+        if (active?.requestId === r.requestId) {
+          active.requestId = canRetry(scope) ? retryRead : null;
+          if (active.requestId === retryRead) retry = true;
+          else terminal = true;
+        }
+      }
+      for (const t of r.traces) {
+        const graphFailed = markFailed('graph', t.traceId);
+        if (this.activeSignals.get(t.signalId) !== r.requestId || r.viewportRevision !== this.revision) continue;
+        const scopes = this.signalMap.get(t.signalId)?.rangeScopeIds || [];
+        // A lane and its overlays must come from the same request and snapshot.
+        const failedScopes = scopes.filter(scope => affectedScopes.has(scope));
+        if ((graphFailed && canRetry(t.signalId)) || failedScopes.some(canRetry)) {
+          this.activeSignals.set(t.signalId, retryRead);
+          retry = true;
+        } else if (graphFailed || failedScopes.length) {
+          if (graphFailed) this.activeSignals.set(t.signalId, null);
+          terminal = true;
+        }
+      }
+      this.finishRequest(r);
+      if (terminal) this.setStatus(m.message || m.code);
+      if (retry) this.refreshViewport(false);
     }
     finishRequest(r) {
       if (r.done.size === r.traces.length + r.rangeScopeIds.length) this.requests.delete(r.requestId);
@@ -1422,7 +1514,7 @@
         .map((s) => s.id);
     }
     refreshViewport(force = true) {
-      if (!this.sessionId || this.disposed) return;
+      if (!this.sessionId || this.disposed || this.viewportUpdatesPaused) return;
       this.forceViewport ||= force;
       if (this.viewportQueued) return;
       this.viewportQueued = true;
@@ -1448,8 +1540,21 @@
       this.lastViewportQuery = now;
       this.requestViewport(force);
     }
+    clearViewportSendRetry() {
+      clearTimeout(this.viewportSendTimer);
+      this.viewportSendTimer = undefined;
+      this.viewportSendDelay = 0;
+    }
+    retryViewportSend() {
+      if (this.viewportSendTimer !== undefined || !this.sessionId || this.disposed) return;
+      this.viewportSendDelay = Math.min(2000, (this.viewportSendDelay || 125) * 2);
+      this.viewportSendTimer = setTimeout(() => {
+        this.viewportSendTimer = undefined;
+        this.refreshViewport(false);
+      }, this.viewportSendDelay);
+    }
     requestViewport(force) {
-      if (!this.sessionId) return;
+      if (!this.sessionId || this.viewportUpdatesPaused) return;
       let includeTimeSlots = false;
       const bounds = this.scroll.getBoundingClientRect();
       const heights = new Map(), requested = new Map(), sharedGroups = new Set(), visibleScopes = new Set();
@@ -1478,7 +1583,7 @@
       const dt = this.span / Math.min(this.w, 32764),
         t0 = Math.floor(this.start / dt) * dt,
         width = clamp(Math.ceil((this.start + this.span - t0) / dt), 1, 32766);
-      const traces = [], stale = new Set();
+      const traces = [], stale = new Set(), retried = new Set();
       for (const [id, sharedIds] of requested) {
         const s = this.signalMap.get(id);
         if (!s) continue;
@@ -1509,7 +1614,13 @@
           s.rangeScopeIds,
           sharedIds,
         ]);
-        if (force || this.signatures.get(id) !== signature || !this.activeSignals.has(id)) {
+        const sameSignature = this.signatures.get(id) === signature;
+        const retry = !force && sameSignature && this.activeSignals.get(id) === retryRead;
+        if (retry) {
+          retried.add(id);
+          for (const member of sharedIds || []) retried.add(member);
+        }
+        if (force || !sameSignature || retry || !this.activeSignals.has(id)) {
           stale.add(id);
           for (const member of sharedIds || []) stale.add(member);
         }
@@ -1518,28 +1629,29 @@
       const changed = traces.filter((t) => stale.has(t.signalId));
       for (const id of this.activeSignals.keys())
         if (!requested.has(id) || stale.has(id)) this.activeSignals.delete(id);
-      for (const [scope, active] of this.activeScopes)
+      for (const [scope, active] of this.activeScopes) {
         if (!visibleScopes.has(scope) || force || active.revision !== this.revision ||
             active.includeTimeSlots !== includeTimeSlots)
           this.activeScopes.delete(scope);
+        else if (active.requestId === retryRead) {
+          retried.add(scope);
+          this.activeScopes.delete(scope);
+        }
+      }
       for (const [key, r] of this.requests)
         if (!r.traces.some((t) => this.activeSignals.get(t.signalId) === key) &&
             !r.rangeScopeIds.some(scope => this.activeScopes.get(scope)?.requestId === key &&
-              !r.done.has('ranges:' + scope))) {
-          this.send({
-            type: 'viewportCancel',
-            version: '1.0',
-            sessionId: this.sessionId,
-            requestId: key,
-            viewportRevision: r.viewportRevision,
-          });
-          this.requests.delete(key);
-        }
+              !r.done.has('ranges:' + scope)))
+          this.cancelViewport(r);
       const directScopes = [...visibleScopes].filter(scope => !this.activeScopes.has(scope));
       if (!changed.length && !directScopes.length) return;
       const scopeSet = new Set(directScopes);
-      for (const t of changed)
-        for (const scope of this.signalMap.get(t.signalId)?.rangeScopeIds || []) scopeSet.add(scope);
+      for (const t of changed) {
+        for (const scope of this.signalMap.get(t.signalId)?.rangeScopeIds || []) {
+          scopeSet.add(scope);
+          if (retried.has(t.signalId)) retried.add(scope);
+        }
+      }
       const req = {
         type: 'viewport',
         version: '1.0',
@@ -1559,13 +1671,38 @@
       for (const t of changed) this.activeSignals.set(t.signalId, req.requestId);
       for (const scope of directScopes)
         this.activeScopes.set(scope, { requestId: req.requestId, revision: this.revision, includeTimeSlots });
-      this.requests.set(req.requestId, {
+      const pending = {
         ...req,
+        retried,
         targets: new Map(changed.map((t) => [t.traceId, t])),
         done: new Set(),
         scopes: new Map(),
-      });
-      this.send({...req, traces: changed.map(t => t.analysis ? {...t, signalId: t.analysis.inputs[0]} : t)});
+      };
+      this.requests.set(req.requestId, pending);
+      const wireTraces = changed.map(t => t.analysis ? {...t, signalId: t.analysis.inputs[0]} : t);
+      if (this.send({ ...req, traces: wireTraces }) !== false) {
+        this.clearViewportSendRetry();
+        return;
+      }
+      if (this.requests.get(req.requestId) !== pending) return;
+      this.requests.delete(req.requestId);
+      for (const { signalId } of changed) {
+        if (this.activeSignals.get(signalId) !== req.requestId) continue;
+        if (retried.has(signalId)) this.activeSignals.set(signalId, retryRead);
+        else this.activeSignals.delete(signalId);
+      }
+      for (const scope of directScopes) {
+        const active = this.activeScopes.get(scope);
+        if (active?.requestId !== req.requestId) continue;
+        if (retried.has(scope)) active.requestId = retryRead;
+        else this.activeScopes.delete(scope);
+      }
+      this.retryViewportSend();
+    }
+    cancelViewport(request) {
+      this.requests.delete(request.requestId);
+      this.send({ type: 'viewportCancel', version: '1.0', sessionId: this.sessionId,
+        requestId: request.requestId, viewportRevision: request.viewportRevision });
     }
     streams() {
       const catalogue = this.catalogue;
@@ -1648,6 +1785,7 @@
     }
     available(id) {
       if (this.options.availableActions && !this.options.availableActions.includes(id)) return false;
+      if (id === 'pauseUpdates') return !this.options.readOnly && !!this.options.visibleActions?.includes(id);
       if (this.options.focused && (id === 'streams' || id === 'addTag')) return false;
       if (id === 'freeze') return this.capable('freeze');
       if (id === 'addTag') return this.capable('addTagFile') && !this.options.readOnly;
@@ -1742,6 +1880,16 @@
             ? (this.marker - this.start) / this.span
             : 0.5;
         this.zoom(id === 'in' ? 2 : 0.5, ratio);
+      } else if (id === 'pauseUpdates') {
+        if (!this.available(id)) return;
+        this.viewportUpdatesPaused = !this.viewportUpdatesPaused;
+        if (this.viewportUpdatesPaused) {
+          this.clearViewportSendRetry();
+          this.activeSignals.clear();
+          this.activeScopes.clear();
+          for (const request of this.requests.values()) this.cancelViewport(request);
+        } else this.refreshViewport(true);
+        this.toolbarLayout();
       } else if (id === 'fit') {
         const displayed = this.options.fitScope === 'displayed';
         this.call('fit', displayed ? { streamIds: this.visibleIds() } : {})
@@ -2537,6 +2685,38 @@
       this.pointerLookup = null;
       this.queueDraw();
     }
+    bindTimelineWheel() {
+      const onWheel = e => {
+        const rect = this.ruler.getBoundingClientRect();
+        if (!rect.width || e.clientX < rect.left) return;
+        // Resize handles span column boundaries. Route wheel input by its position.
+        e.preventDefault();
+        if (this.dragging || e.clientX >= rect.right) return;
+        const fraction = (e.clientX - rect.left) / rect.width;
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.width : 1;
+        const pan = e.shiftKey || (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY));
+        if (!e.deltaY && !(pan && e.deltaX)) return;
+        if (pan) {
+          const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+          this.navigate(this.start + ((d * unit) / rect.width) * this.span, this.span, false);
+        } else {
+          const delta = clamp(e.deltaY * unit, -250, 250);
+          // WheelEvent has no device ID. Preserve continuous precision input and
+          // halve the old logarithmic gain for detents and line/page scrolling.
+          const coarse = e.ctrlKey ? 0 : e.deltaMode === 1 || e.deltaMode === 2 ? 1 :
+            clamp((Math.abs(delta) - 12) / 28, 0, 1);
+          this.zoom(Math.exp(-delta * (0.0045 - 0.0015 * coarse)), fraction, false);
+        }
+        if (this.uiEventVersion === UI_EVENT_VERSION) this.sendUiEvent('wheel', {
+          deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, anchor: fraction,
+          action: pan ? 'pan' : 'zoom', start: this.start, span: this.span, viewportRevision: this.revision,
+          ...mouseModifiers(e),
+        });
+        this.rememberView();
+      };
+      for (const surface of [this.scroll, this.rulerRow, this.split])
+        this.listen(surface, 'wheel', onWheel, { passive: false });
+    }
     bindTimeline(surface) {
       let lastClickTrack, previousClickTrack;
       for (const phase of ['down', 'move', 'up', 'cancel']) {
@@ -2552,37 +2732,6 @@
         }, {capture: true, passive: true});
       }
       this.listen(surface, 'contextmenu', e => { if (this.timelinePosition(e)) e.preventDefault(); });
-      this.listen(surface,
-        'wheel',
-        (e) => {
-          const position = this.timelinePosition(e);
-          if (!position) return;
-          e.preventDefault();
-          if (this.dragging) return;
-          const { rect, fraction } = position;
-          const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.width : 1;
-          const pan = e.shiftKey || (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY));
-          if (!e.deltaY && !(pan && e.deltaX)) return;
-          if (pan) {
-            const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-            this.navigate(this.start + ((d * unit) / rect.width) * this.span, this.span, false);
-          } else {
-            const delta = clamp(e.deltaY * unit, -250, 250);
-            // WheelEvent has no device ID. Preserve continuous precision input and
-            // halve the old logarithmic gain for detents and line/page scrolling.
-            const coarse = e.ctrlKey ? 0 : e.deltaMode === 1 || e.deltaMode === 2 ? 1 :
-              clamp((Math.abs(delta) - 12) / 28, 0, 1);
-            this.zoom(Math.exp(-delta * (0.0045 - 0.0015 * coarse)), fraction, false);
-          }
-          if (this.uiEventVersion === UI_EVENT_VERSION) this.sendUiEvent('wheel', {
-            deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, anchor: fraction,
-            action: pan ? 'pan' : 'zoom', start: this.start, span: this.span, viewportRevision: this.revision,
-            ...mouseModifiers(e),
-          });
-          this.rememberView();
-        },
-        { passive: false },
-      );
       this.listen(surface, 'pointermove', (e) => {
         if (this.dragging) return;
         const position = this.timelinePosition(e);
@@ -2731,11 +2880,14 @@
         const point = points[lo - 1];
         if (!point) continue;
         const vertical = point.x === x && !point.carry;
-        const edge = (block.t0 + block.dt * block.width - this.start) / dt;
+        const edge = rasterPosition(block, block.width, this.start, dt);
         const hold = projection.steps && point.x < x && (lo < points.length || block.continuesRight && x < edge);
         if (!vertical && !hold) continue;
         const { pixel } = this.waveformScale(block, id, h);
-        const top = pixel(vertical ? point.high : point.next);
+        const next = points[lo];
+        let top = pixel(vertical ? point.high : point.next);
+        if (!vertical && next?.arrival !== undefined)
+          top += (pixel(next.arrival) - top) * ((x - point.x) / (next.x - point.x));
         const bottom = vertical ? pixel(point.low) : top;
         const gap = Math.max(0, top - y, y - bottom);
         if (gap < distance) {
@@ -3183,8 +3335,8 @@
         if (r.what === 23 ? !timeSlots : !this.layerEnabled('range:' + r.what)) continue;
         const col = rangeColours.get(r.what);
         if (!col) continue;
-        const a = Math.floor((block.t0 + block.dt * r.x - this.start) / dt),
-          b = Math.ceil((block.t0 + block.dt * r.end - this.start) / dt);
+        const a = Math.floor(rasterPosition(block, r.x, this.start, dt)),
+          b = Math.ceil(rasterPosition(block, r.end, this.start, dt));
         ctx.fillStyle = col;
         if (r.what === 23) {
           const width = r.x === r.end ? 1 : Math.max(1, b - a);
@@ -3240,14 +3392,20 @@
     drawXY(ctx, block, id, w, h, palette, track) {
       if (block.min >= block.max) return;
       const dt = this.span / this.w, steps = this.drawModes.get(id) !== 'Discrete';
+      const zoomPreview = block.points.length > 0 && block.revision !== this.revision && block.dt > dt;
+      const previewWidth = steps && zoomPreview ? w : 0;
       const projection = block.projection;
-      if (!projection || projection.start !== this.start || projection.dt !== dt || projection.steps !== steps)
-        block.projection = { start: this.start, dt, steps, pts: projectedPoints(block, this.start, dt, steps) };
+      if (!projection || projection.start !== this.start || projection.dt !== dt ||
+          projection.steps !== steps || projection.previewWidth !== previewWidth) {
+        block.projection = { start: this.start, dt, steps, previewWidth,
+          pts: projectedPoints(block, this.start, dt, steps, previewWidth) };
+      }
       const pts = block.projection.pts;
       const { min, max, pixel: sy } = this.waveformScale(block, id, h);
-      const c = this.colours.get(id) || colours[0];
+      const signalColour = this.colours.get(id) || colours[0];
+      const c = zoomPreview ? `color-mix(in srgb, ${signalColour} 65%, transparent)` : signalColour;
       const showOverflow = this.layerEnabled('range:4'), showClipping = this.layerEnabled('range:22');
-      const strokes = new XyStrokeBatch(ctx);
+      const strokes = new XyStrokeBatch(ctx, Boolean(previewWidth));
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i],
           next = pts[i + 1];
@@ -3270,8 +3428,15 @@
             }
           } else strokes.vertical(p.x, top, bottom, colour);
         }
+        if (next?.arrival !== undefined) {
+          // Clip before stroking: a deep zoom can place either end far outside the canvas.
+          const left = Math.max(-1, p.x + (!overflow && (clip & 48) ? 0.5 : 0));
+          const right = Math.min(w, next.x - (!overflow && showClipping && (next.clip & 15) ? 0.5 : 0));
+          strokes.slope(p.x, y, next.x, sy(next.arrival), colour, left, right);
+          continue;
+        }
         const last = next ? next.x : block.continuesRight
-          ? Math.ceil((block.t0 + block.dt * block.width - this.start) / dt)
+          ? Math.ceil(rasterPosition(block, block.width, this.start, dt))
           : p.x + 1;
         const first = Math.max(0, p.x + 1),
           end = Math.min(w, last);
@@ -3281,6 +3446,7 @@
         }
       }
       strokes.flush();
+      if (zoomPreview && track && strokes.colour !== undefined) track.zoomPreview = true;
       if ((track?.ids.includes(this.activeSignal) ? this.activeSignal : track?.ids[0]) === id) {
         ctx.font = '10px ' + palette.font;
         ctx.fillStyle = palette.text;
@@ -3308,11 +3474,9 @@
         return;
       }
       for (const item of b.items) {
-        const t = b.t0 + b.dt * Number(item.x ?? 0),
-          x = Math.floor((t - this.start) / dt),
-          end = Math.ceil(
-            (b.t0 + b.dt * (item.x2 ?? Number(item.x || 0) + Number(item.width || 1)) - this.start) / dt,
-          );
+        const column = Number(item.x ?? 0),
+          x = Math.floor(rasterPosition(b, column, this.start, dt)),
+          end = Math.ceil(rasterPosition(b, item.x2 ?? column + Number(item.width || 1), this.start, dt));
         if (end < 0 || x > w) continue;
         const interval = end > x + 1 && (kind !== 'slices' || this.drawModes.get(id) !== 'Discrete');
         ctx.fillStyle =
@@ -3536,6 +3700,7 @@
     dispose() {
       if (this.disposed) return;
       super.dispose();
+      this.clearViewportSendRetry();
       this.sessionEvents?.close();
       this.sessionId = null;
       this.timeSlotActions.clear();
