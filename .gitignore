@@ -13,12 +13,32 @@
 # limitations under the License.
 # generated with AI
 
+# Node.js dependencies and environment
 node_modules/
-dist/
-artifacts/
-.DS_Store
+.npm-debug.log
+.env
 
 # Local SDS Viewer state
 *.sds.view.json
 *.sdsio.yml.view.json
 *.sdsio.yaml.view.json
+
+# Build outputs (npm run build, compile, or webpack)
+*.vsix
+dist/
+out/
+tmp/
+artifacts/
+.DS_Store
+
+# Code coverage and analysis
+.nyc_output
+coverage
+.clangd
+test-report.html
+
+# AI files and directories
+.cmsis-dev/
+.agents-local/
+.plans/
+.codex/

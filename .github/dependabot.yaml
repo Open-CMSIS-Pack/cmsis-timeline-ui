@@ -1,0 +1,37 @@
+version: 2
+
+registries:
+  npm-github:
+    type: npm-registry
+    url: https://npm.pkg.github.com
+    scope: "@open-cmsis-pack"
+    token: ${{secrets.GH_PACKAGES_TOKEN}}
+
+updates:
+  # Maintain dependencies for GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+      time: "02:00"
+    cooldown:
+      default-days: 3
+
+    groups:
+      codeql-actions:
+        patterns:
+          - "github/codeql-action/*"
+      github-actions:
+        patterns:
+          - "*"
+
+  # Maintain dependencies for the JavaScript package
+  - package-ecosystem: "npm"
+    directory: "/"
+    registries:
+      - npm-github
+    schedule:
+      interval: "monthly"
+      time: "02:00"
+    cooldown:
+      default-days: 3
