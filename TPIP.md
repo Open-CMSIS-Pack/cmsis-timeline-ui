@@ -2,7 +2,7 @@
 
 Repository: https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui
 
-Generated for viewer npm package 0.1.0, local SDS Viewer demo 0.1.11, and local analyzer backends demo 0.1.0.
+Generated for viewer npm package 0.2.0, local SDS Viewer demo 0.1.11, and local analyzer backends demo 0.1.0.
 This inventory covers builds from the root package-lock.json. License texts and copyright notices are reproduced in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
 ## Third-party components
