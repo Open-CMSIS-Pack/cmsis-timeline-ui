@@ -1,15 +1,19 @@
-## Fixes
-<!-- List the GitHub issue(s) this PR resolves (e.g. #123) -->
-- #<issue-number>
+# Changes
 
-## Changes
 <!-- List the changes this PR introduces -->
 -
 
+## Fixes
+
+<!-- List the GitHub issue(s) this PR resolves (e.g. #123) -->
+-
+
 ## Screenshots
+
 <!-- Show UI changes with screenshots to ease UX/UI feedback: -->
 
 ## Checklist
+
 <!-- Put an `x` in the boxes. All tasks must be completed and boxes checked before merging. -->
 - [ ] 🤖 This change is covered by unit tests (if applicable).
 - [ ] 🤹 Manual testing has been performed (if necessary).

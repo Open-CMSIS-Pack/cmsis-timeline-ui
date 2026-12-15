@@ -1,53 +1,38 @@
-# For all options, see <https://lychee.cli.rs/usage/config/>
+# Copyright 2026 Arm Limited
+# SPDX-License-Identifier: Apache-2.0
 
-# Verbose program output
-# Accepts log level: "error", "warn", "info", "debug", "trace"
 verbose = "info"
-
-# Interactive progress bar while checking links.
-# Disabled for CI usage
 no_progress = true
-
-# Enable link caching. This can be helpful to avoid checking the same links on
-# multiple runs.
 cache = true
-
-accept = [
-  "200"
-]
-
-# Maximum number of allowed redirects.
+accept = ["200"]
 max_redirects = 2
-
-# For each URL, retry up to 10 times after the initial check fails
 max_retries = 10
-
-# Wait 5 seconds between retries of the same URL
 retry_wait_time = 5
-
-# Check up to 8 URLs at the same time
 max_concurrency = 8
-
-# Only test links with the given schemes
-# Omit to check links with any other scheme.
+timeout = 30
 scheme = ["http", "https", "file"]
 
-# Exclude links
+# Check links and anchors in the checked-out documentation, including on PRs.
+include_fragments = "full"
+include_verbatim = false
+hidden = true
+
 exclude = [
-  # GitHub intermittently returns 5xx for valid links in CI.
-  # Remove this exclusion once the Markdown workflow uses a stable Lychee release
-  # that retries HTTP 5xx responses: https://github.com/lycheeverse/lychee/issues/2319
-  '^https?://github\.com/',
-  # Exclude links as cookies needed to be accepted
-  'https://developer.arm.com'
+    # GitHub intermittently returns 5xx in CI. Revisit after lycheeverse/lychee#2319.
+    '^https?://github\.com/',
+    # The Arm developer site requires cookie consent.
+    '^https://developer\.arm\.com(/|$)',
 ]
 
-# Exclude paths from getting checked. The values are treated as regular expressions
+# Exclude dependencies, generated outputs and test data from the input file set.
 exclude_path = [
-  "(^|[\\\\/])CHANGELOG\\.md$", # skip changelog file
-    "\\.txt$",            # skip .txt extensions
-    "\\.html$",           # skip .html extensions
-    "test-data/",         # skip directories named "test-data",
-    "test-results/",      # skip directories named "test-results",
-    "test-workspace/",    # skip directories named "test-workspace"
+    '(^|[\\/])node_modules[\\/]',
+    '(^|[\\/])dist[\\/]',
+    '(^|[\\/])artifacts[\\/]',
+    '(^|[\\/])CHANGELOG\.md$',
+    '\.txt$',
+    '\.html$',
+    '(^|[\\/])test-data[\\/]',
+    '(^|[\\/])test-results[\\/]',
+    '(^|[\\/])test-workspace[\\/]',
 ]

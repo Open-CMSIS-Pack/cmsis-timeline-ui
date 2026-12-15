@@ -1,0 +1,68 @@
+# Copyright 2026 Arm Limited
+# SPDX-License-Identifier: Apache-2.0
+
+name: Markdown
+
+on:
+  pull_request:
+    paths:
+      - '**/*.md'
+      - '.github/workflows/markdown.yml'
+      - '.github/markdownlint-cli2.jsonc'
+      - '.github/lychee.toml'
+  push:
+    branches: [main]
+    paths:
+      - '**/*.md'
+      - '.github/workflows/markdown.yml'
+      - '.github/markdownlint-cli2.jsonc'
+      - '.github/lychee.toml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint Markdown
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint Markdown files
+        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
+        with:
+          config: .github/markdownlint-cli2.jsonc
+          globs: |
+            **/*.md
+            !**/node_modules/**
+            !**/dist/**
+            !artifacts/**
+
+  check-links:
+    name: Check Markdown links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check links
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          # Resolve public documentation links against this checkout on PRs too.
+          args: >-
+            --config .github/lychee.toml
+            --remap '^https://github\.com/Open-CMSIS-Pack/cmsis-timeline-ui/blob/main/(.*) file://${{ github.workspace }}/$1'
+            './**/*.md'
+          fail: true
+          jobSummary: true
