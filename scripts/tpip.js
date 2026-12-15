@@ -175,9 +175,11 @@ async function checkTpip(names) {
     : !sections[index].startsWith(noticeHeading(item)))) throw stale('THIRD_PARTY_NOTICES.txt');
 }
 
-async function artifacts() {
+async function writeTpip() {
   const { entries } = await inventory();
-  return { 'TPIP.md': await report(entries), 'THIRD_PARTY_NOTICES.txt': notices(entries.filter((item) => !item.tool)) };
+  const markdown = await report(entries);
+  await fs.writeFile(path.join(root, 'THIRD_PARTY_NOTICES.txt'), notices(entries.filter((item) => !item.tool)));
+  await fs.writeFile(path.join(root, 'TPIP.md'), markdown);
 }
 
 async function main() {
@@ -185,8 +187,7 @@ async function main() {
     await checkTpip();
     console.log('TPIP report and notices are up to date.');
   } else {
-    for (const [file, text] of Object.entries(await artifacts()))
-      await fs.writeFile(path.join(root, file), text);
+    await writeTpip();
     console.log('Updated TPIP.md and THIRD_PARTY_NOTICES.txt.');
   }
 }
@@ -195,4 +196,4 @@ if (require.main === module) main().catch((error) => {
   console.error(error.message);
   process.exitCode = 1;
 });
-module.exports = { checkTpip, thirdPartyNotices };
+module.exports = { checkTpip, thirdPartyNotices, writeTpip };

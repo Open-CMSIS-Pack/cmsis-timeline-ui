@@ -32,32 +32,32 @@ Use versioned GitHub release assets for the public npm package. npm supports [ta
 
 The release inspected on 2026-12-15, [0.1.0](https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui/releases/tag/0.1.0), contains `cmsis-timeline-ui.zip`, without a directly attached `.tgz`. The package workflow creates the correct npm archive but stores it only as an Actions artifact. Actions artifacts expire and downloading them requires signed-in repository read access; they are build outputs, not stable dependency URLs. See [GitHub's artifact documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
 
-For each release:
+The [viewer manifest](../packages/viewer-ui/package.json) defines the npm package version. The archive name and TPIP report use that version. The local extensions and example backends have independent versions.
 
-1. Set `packages/viewer-ui/package.json` to the intended release version. Regenerate the TPIP report with `npm run tpip` after reviewing any dependency changes, because the report includes the package version. Commit these changes before tagging.
+1. From the repository root, run `npm ci`, review any dependency changes, then run `npm run release:prepare -- <version>`. Replace `<version>` with the exact release number without a `v` prefix. This updates the viewer manifest and regenerates the TPIP report and notices. Review and commit the changes. The command does not commit, tag or publish.
 2. From a clean checkout of that release commit, use Node.js 22 and run `npm ci`, `npm test`, `npm run tpip:check` and `npm run package`.
 3. Check the resulting `artifacts/cmsis-timeline-ui-<version>.tgz` in a consuming application, including its JavaScript, styles, fonts and license notices.
-4. Create a draft GitHub release for the matching tag and attach the raw `.tgz` before publishing. Do not attach only the ZIP wrapper downloaded from Actions. If using an Actions artifact, verify that it was built from the tagged commit.
+4. Use the exact viewer version as the Git tag. The package workflow checks that the release tag matches the manifest. Create a draft GitHub release for that tag and attach the raw `.tgz` before publishing. If using an Actions artifact, verify that it was built from the tagged commit and extract the archive from the ZIP wrapper.
 5. Publish the release once reviewed. Keep published tags and assets unchanged; deliver fixes under a new version. If an existing release is immutable and lacks the asset, create a new version.
 
-For example, **after** attaching `cmsis-timeline-ui-0.1.0.tgz` to the `0.1.0` release, a consumer can install it with:
+Once the release includes the raw archive, replace both occurrences of `<version>` with the same release number and run this command in the consuming application.
 
 ```sh
-npm install https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui/releases/download/0.1.0/cmsis-timeline-ui-0.1.0.tgz
+npm install "https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui/releases/download/<version>/cmsis-timeline-ui-<version>.tgz"
 ```
 
-The equivalent dependency is:
+The resulting dependency pins the archive URL.
 
 ```json
 {
   "dependencies": {
-    "cmsis-timeline-ui": "https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui/releases/download/0.1.0/cmsis-timeline-ui-0.1.0.tgz"
+    "cmsis-timeline-ui": "https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui/releases/download/<version>/cmsis-timeline-ui-<version>.tgz"
   }
 }
 ```
 
-That asset URL was not available at the time of this review. Commit the consumer's lockfile to retain the resolved URL and integrity hash. Use a fixed version URL, rather than a moving latest/nightly asset. The nightly workflow uploads temporary validation artifacts without publishing releases.
+Commit the consumer's lockfile to retain the resolved URL and integrity hash. The nightly workflow uploads temporary validation artifacts without publishing releases.
 
 GitHub's automatic source archives and Git URL dependencies address the root workspace, not the built package under `packages/viewer-ui`. They are not substitutes for the generated npm archive. The package's [`private: true`](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#private) prevents registry publication; it does not prevent installing the archive or imply that this repository is private.
 
-Artifactory would be useful if an internal consumer requires an approved registry, mirror or retention policy. No such requirement is recorded here. Registry publication would also enable normal semver dependencies such as `^0.1.0`; URL dependencies instead select an exact release. Consider a public npm registry if that becomes a requirement for public consumers. No registry credentials or publication workflow are needed for the recommended release-asset delivery.
+Artifactory would be useful if an internal consumer requires an approved registry, mirror or retention policy. Registry publication would also enable semver ranges. Delivery through GitHub release assets requires no registry credentials or publication workflow.
