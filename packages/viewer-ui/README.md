@@ -1,6 +1,6 @@
 # CMSIS Timeline UI
 
-Install the private GUI package in your project by passing the path to a local `cmsis-timeline-ui-<version>.tgz` file to `npm install`. Build the archive locally or download and unzip the build artifact from this repository's GitHub Actions workflow. [Build and install the npm package](https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui/blob/main/README.md#build-and-install-the-npm-package)
+Install the GUI package in your project by passing the path to a local `cmsis-timeline-ui-<version>.tgz` file to `npm install`. Build the archive locally or download and unzip the build artifact from this repository's GitHub Actions workflow. A raw `.tgz` attached to a versioned GitHub release can also be used directly as an npm dependency URL; see the [package delivery procedure](https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui/blob/main/.github/README.md#package-delivery). The package's `private` flag prevents accidental registry publication and does not prevent tarball installation. [Build and install the npm package](https://github.com/Open-CMSIS-Pack/cmsis-timeline-ui/blob/main/README.md#build-and-install-the-npm-package)
 
 Use `cmsis-timeline-ui` in a browser build or load its prebuilt JavaScript in a webview. The host supplies a viewer binding with `url`, `sourceId` and `token` from a backend that implements the CMSIS Timeline UI protocol.
 

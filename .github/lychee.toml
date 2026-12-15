@@ -1,0 +1,21 @@
+# Copyright 2026 Arm Limited
+# SPDX-License-Identifier: Apache-2.0
+
+no_progress = true
+max_retries = 3
+retry_wait_time = 5
+max_concurrency = 8
+timeout = 30
+scheme = ["http", "https", "file"]
+
+# Check links and anchors in the checked-out documentation, including on PRs.
+include_fragments = "full"
+include_verbatim = false
+hidden = true
+
+# Exclude dependencies and generated outputs from the input file set.
+exclude_path = [
+    '(^|[\\/])node_modules[\\/]',
+    '(^|[\\/])dist[\\/]',
+    '(^|[\\/])artifacts[\\/]',
+]
