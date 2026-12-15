@@ -144,7 +144,7 @@ sds-tag:
       value: [gate, open]
 ```
 
-`timeslot` and optional `end-timeslot` are u32 ticks. Omit the end for a point. For an interval the converted end must follow the start. `value` accepts a number, boolean, string or nonempty list of distinct such values. Join lists with `, `. Optional `class` references declared labels and constrains the values. Use the stream’s tick clock for stream tags. A nonempty recording-wide file currently requires a common tick frequency across contributing streams with data.
+`timeslot` and optional `end-timeslot` are u32 ticks. Omit the end for a point. For an interval the converted end must follow the start. `value` accepts a number, boolean, string or nonempty list of distinct such values. Join lists with a comma followed by a space. Optional `class` references declared labels and constrains the values. Use the stream’s tick clock for stream tags. A nonempty recording-wide file currently requires a common tick frequency across contributing streams with data.
 
 For `A.demo.sds-tag.yml`, tick 100 at wall-clock zero, 1000 Hz, `T0=0`, `Δt=1 ms`, `W=40` gives `(x,x2,text) = (10,10,"trigger"), (25,40,"gate, open")`. Both carry `scope:"stream", streamId:"A"`. Return `{x1:25,x2:40,what:16}` separately. [Expected drawing](GuiSpec.md#data-tags)
 
