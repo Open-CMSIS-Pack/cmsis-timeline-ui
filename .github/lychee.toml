@@ -17,13 +17,6 @@ include_fragments = "full"
 include_verbatim = false
 hidden = true
 
-exclude = [
-    # GitHub intermittently returns 5xx in CI. Revisit after lycheeverse/lychee#2319.
-    '^https?://github\.com/',
-    # The Arm developer site requires cookie consent.
-    '^https://developer\.arm\.com(/|$)',
-]
-
 # Exclude dependencies, generated outputs and test data from the input file set.
 exclude_path = [
     '(^|[\\/])node_modules[\\/]',
