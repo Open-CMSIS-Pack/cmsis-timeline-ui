@@ -4,7 +4,7 @@ CMSIS Timeline UI provides reusable UI components for viewing trace data, events
 
 ## Build and install the npm package
 
-The `cmsis-timeline-ui` package installs from an npm `.tgz` archive. The **Package CMSIS Timeline UI** GitHub Actions workflow stores the archive as a build artifact in this repository. Download and unzip the artifact, or build the archive at the repository root with Node.js 22 and npm.
+The `cmsis-timeline-ui` package installs from an npm `.tgz` archive. The **CI** GitHub Actions workflow stores the archive as a build artifact in this repository. Download and unzip the artifact, or build the archive at the repository root with Node.js 22 and npm.
 
 ```sh
 npm ci --omit=dev
