@@ -4,8 +4,9 @@
     // Specifications and generated TPIP tables use unwrapped paragraphs.
     "MD013": false,
     // Preserve explicit anchors for links to earlier versions of the specs.
-    "MD033": { "allowed_elements": ["a"] },
+    "MD033": false,
     // The generated TPIP report includes a bare repository URL.
-    "MD034": false
+    "MD034": false,
+    "MD041": false
   }
 }

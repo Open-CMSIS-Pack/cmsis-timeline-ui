@@ -6,7 +6,7 @@ Actions are pinned to commit SHAs. Jobs use read-only repository access except f
 
 | Workflow | Runs on | Purpose |
 | --- | --- | --- |
-| Package CMSIS Timeline UI | Pushes, pull requests, manual dispatch | Run the tests, then build the viewer with production dependencies and upload its npm archive as an Actions artifact. |
+| Package CMSIS Timeline UI | Pushes to main, pull requests targeting main, manual dispatch | Run the tests, then build the viewer with production dependencies and upload its npm archive as an Actions artifact. |
 | CodeQL | Main pushes, pull requests to main, weekly, manual dispatch | Scan JavaScript and TypeScript throughout the repository with extended security queries. |
 | Dependency Review | Pull requests | Reject newly introduced dependencies with known vulnerabilities of low severity or higher. |
 | Markdown | Documentation changes, manual dispatch, nightly caller | Lint Markdown and check links. |

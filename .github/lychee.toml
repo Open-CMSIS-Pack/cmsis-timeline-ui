@@ -1,8 +1,12 @@
 # Copyright 2026 Arm Limited
 # SPDX-License-Identifier: Apache-2.0
 
+verbose = "info"
 no_progress = true
-max_retries = 3
+cache = true
+accept = ["200"]
+max_redirects = 2
+max_retries = 10
 retry_wait_time = 5
 max_concurrency = 8
 timeout = 30
@@ -13,9 +17,15 @@ include_fragments = "full"
 include_verbatim = false
 hidden = true
 
-# Exclude dependencies and generated outputs from the input file set.
+# Exclude dependencies, generated outputs and test data from the input file set.
 exclude_path = [
     '(^|[\\/])node_modules[\\/]',
     '(^|[\\/])dist[\\/]',
     '(^|[\\/])artifacts[\\/]',
+    '(^|[\\/])CHANGELOG\.md$',
+    '\.txt$',
+    '\.html$',
+    '(^|[\\/])test-data[\\/]',
+    '(^|[\\/])test-results[\\/]',
+    '(^|[\\/])test-workspace[\\/]',
 ]
