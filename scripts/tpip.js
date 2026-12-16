@@ -32,7 +32,7 @@ const components = [
       'The font and CSS are copied unchanged into packages. Standalone HTML rewrites the CSS font URL to embed the unchanged font as a data URL.',
   },
   {
-    name: 'ws', version: '8.23.1', license: 'MIT', dev: true,
+    name: 'ws', version: '8.23.2', license: 'MIT', dev: true,
     repository: 'https://github.com/websockets/ws', licenses: ['LICENSE'],
     description: 'WebSocket implementation, bundled into both local VS Code demos.',
   },

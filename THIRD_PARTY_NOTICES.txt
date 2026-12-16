@@ -434,7 +434,7 @@ Git Logo by [Jason Long](https://bsky.app/profile/jasonlong.me) is licensed unde
 
 ========================================================================
 
-ws 8.23.1
+ws 8.23.2
 Source: https://github.com/websockets/ws
 WebSocket implementation, bundled into both local VS Code demos.
 
