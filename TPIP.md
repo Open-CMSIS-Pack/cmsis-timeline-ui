@@ -10,7 +10,7 @@ This inventory covers builds from the root package-lock.json. License texts and 
 | Package | Version | Repository | License |
 | --- | --- | --- | --- |
 | @vscode/codicons | 0.0.45 | [Source](https://github.com/microsoft/vscode-codicons) | CC-BY-4.0 (font/content); MIT (code/CSS); CC-BY-3.0 (Git Logo) |
-| ws | 8.23.1 | [Source](https://github.com/websockets/ws) | MIT |
+| ws | 8.23.2 | [Source](https://github.com/websockets/ws) | MIT |
 | yaml | 2.9.1 | [Source](https://github.com/eemeli/yaml) | ISC |
 
 These are the third-party components used by the viewer and reference demos below. They have no required transitive runtime dependencies in this build. The workspace lists ws and yaml as development dependencies because they serve the examples; their code is bundled into the local demo backends. Run the demos with F5 in a VS Code Extension Development Host.
