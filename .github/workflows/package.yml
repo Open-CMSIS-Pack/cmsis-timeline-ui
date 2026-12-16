@@ -49,6 +49,14 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Check release tag against viewer version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./packages/viewer-ui/package.json').version")
+          if [[ "$GITHUB_REF_NAME" != "$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match viewer version $version" >&2
+            exit 1
+          fi
       - run: npm ci
       - run: npm test
 

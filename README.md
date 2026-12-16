@@ -11,13 +11,13 @@ npm ci --omit=dev
 npm run package
 ```
 
-The archive is written to `artifacts/`. Install it in the consuming application, using the path to the downloaded or built file.
+The build writes the archive to `artifacts/` using the version from [the viewer manifest](packages/viewer-ui/package.json). In the consuming application, replace `<version>` with the version in the downloaded or built filename and adjust the path as needed.
 
 ```sh
-npm install ./cmsis-timeline-ui-0.1.0.tgz
+npm install "./cmsis-timeline-ui-<version>.tgz"
 ```
 
-For dependencies shared across repositories, attach the raw `.tgz` to a versioned GitHub release and install it by its fixed release-asset URL. A registry such as Artifactory is not required. The current `0.1.0` release has a ZIP asset only; it still needs the raw `.tgz` attachment before direct URL installation is available. See [CI and package delivery](.github/README.md) for the release procedure and dependency example.
+For dependencies shared across repositories, use the fixed asset URL of a GitHub release that includes the raw `.tgz`. A registry such as Artifactory is optional. Maintainers can run `npm run release:prepare -- <version>` after a full `npm ci` to update the viewer and regenerate the TPIP report. See [CI and package delivery](.github/README.md#package-delivery) for the release procedure and dependency example.
 
 The package guide shows how to mount the viewer and load its styles. [Package guide](packages/viewer-ui/README.md)
 
