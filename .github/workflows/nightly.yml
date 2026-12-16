@@ -1,11 +1,8 @@
-# Copyright 2026 Arm Limited
-# SPDX-License-Identifier: Apache-2.0
-
 name: Nightly
 
 on:
   schedule:
-    - cron: '17 5 * * *'
+    - cron: '0 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -15,41 +12,73 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   markdown:
+    if: github.repository == 'Open-CMSIS-Pack/cmsis-timeline-ui'
     uses: ./.github/workflows/markdown.yml
 
   build:
-    name: Build and test (${{ matrix.os }})
+    name: Build and test (${{ matrix.target }})
     if: github.repository == 'Open-CMSIS-Pack/cmsis-timeline-ui'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - platform: ubuntu-24.04
+            target: linux
+          - platform: windows-2022
+            target: windows
+          - platform: macos-15
+            target: darwin
+    runs-on: ${{ matrix.platform }}
     steps:
-      - name: Harden runner
+      - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
+
+      - name: Configure git settings
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - run: npm run tpip:check
-      - run: npm test
-      - run: npm run package
-      - run: npm run build:sds-viewer
-      - run: npm run build:analyzer-backends
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check third-party inventory and notices
+        run: npm run tpip:check
+
+      - name: Build viewer
+        run: npm run build
+
+      - name: Build SDS Viewer demo
+        run: npm run build:sds-viewer
+
+      - name: Build analyzer backends demo
+        run: npm run build:analyzer-backends
+
+      - name: Test
+        run: npm test
+
+      - name: Package nightly build
+        run: npm run package
+
       - name: Upload nightly package
-        if: runner.os == 'Linux'
+        if: matrix.target == 'linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cmsis-timeline-ui-nightly
+          name: cmsis-timeline-ui-nightly-${{ matrix.target }}
           path: artifacts/cmsis-timeline-ui-*.tgz
           if-no-files-found: error
           retention-days: 7

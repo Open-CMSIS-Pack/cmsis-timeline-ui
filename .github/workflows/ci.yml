@@ -1,25 +1,24 @@
-# Copyright 2026 Arm Limited
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     https://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-# generated with AI
-
-name: Package CMSIS Timeline UI
+name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '.github/workflows/markdown.yml'
+      - '.github/markdownlint-cli2.jsonc'
+      - '.github/lychee.toml'
+      - '.github/workflows/nightly.yml'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '.github/workflows/markdown.yml'
+      - '.github/markdownlint-cli2.jsonc'
+      - '.github/lychee.toml'
+      - '.github/workflows/nightly.yml'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
 
 permissions:
@@ -34,21 +33,37 @@ defaults:
     shell: bash
 
 jobs:
-  test:
-    name: Test
-    runs-on: ubuntu-latest
+  build:
+    name: Build and test (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-24.04
+            target: linux
+          - platform: windows-2022
+            target: windows
+          - platform: macos-15
+            target: darwin
+    runs-on: ${{ matrix.platform }}
     steps:
-      - name: Harden runner
+      - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
+
+      - name: Configure git settings
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
-          cache: npm
+          node-version-file: package.json
+          package-manager-cache: false
+
       - name: Check release tag against viewer version
         if: github.ref_type == 'tag'
         run: |
@@ -57,26 +72,40 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match viewer version $version" >&2
             exit 1
           fi
-      - run: npm ci
-      - run: npm test
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build viewer
+        run: npm run build
+
+      - name: Test
+        run: npm test
 
   package:
-    needs: test
+    needs: build
     runs-on: ubuntu-latest
     steps:
-      - name: Harden runner
+      - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci --omit=dev
-      - run: npm run package
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Install production dependencies
+        run: npm ci --omit=dev
+
+      - name: Create npm package
+        run: npm run package
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cmsis-timeline-ui
