@@ -48,7 +48,7 @@ The source adapter owns access, clock conversion and reduction. The worker encod
 
 Desktop, detached and offline windows share the [presentation API](GuiSpec.md#application-and-gui-classes), renderers and viewport decoder. Each host supplies transport and native actions.
 
-Check the page position of shared grid ticks across the ruler and lanes. Independently check that a rasterized slot start and a signal in the same source column align after zoom. [Slot projection fixture and grid measurements](SdsTimelineRendering.md)
+Check the page position of shared grid ticks across the ruler and lanes. Independently check that a rasterized slot start and a signal in the same source column align after zoom. [Slot projection fixture and grid measurements](TimelineRendering.md)
 
 ## Verification
 
@@ -57,10 +57,10 @@ Check the page position of shared grid ticks across the ruler and lanes. Indepen
 - **Source independence.** Fit, zoom, inspect and draw an in-memory scalar with opaque IDs, no file, original ticks, block count or media.
 - **Isolation and input.** Open two bindings on one worker. Reassign a group during a request, close one panel and inspect the other. Send pointer/wheel input followed by export. Verify the worker receives input and the export reflects the new interval, with zero VS Code webview messages. Separate hosts allocate separate endpoints.
 - **Rendering.** Delay one trace while navigating. Other lanes redraw immediately. Check ruler alignment, full-width headings, visible-lane requests, transitions outside the viewport and late replies. Exercise graph-first, range-first and empty results across scopes/revisions, overlapping ranges and an edge-crossing media gap.
-- **Lane boundaries.** At fractional display scales, move the cursor across stacked lanes and check the old positions. Paint past one lane's bottom edge and compare the separator and lower lane with their previous pixels. [Webview check](SdsTimelineRendering.md#cursor-trails-at-lane-boundaries)
-- **Viewport recovery.** Refuse one send and fail one visible audio read in separate runs. Verify that the fine raster replaces the cached one without further input and that persistent read failures stop after one retry. [Recovery checks](SdsTimelineRendering.md#recovering-the-fine-raster)
+- **Lane boundaries.** At fractional display scales, move the cursor across stacked lanes and check the old positions. Paint past one lane's bottom edge and compare the separator and lower lane with their previous pixels. [Webview check](TimelineRendering.md#cursor-trails-at-lane-boundaries)
+- **Viewport recovery.** Refuse one send and fail one visible audio read in separate runs. Verify that the fine raster replaces the cached one without further input and that persistent read failures stop after one retry. [Recovery checks](TimelineRendering.md#recovering-the-fine-raster)
 - **Offline parity.** Export while zoomed with a hidden stream, then disconnect. Reopen, enable the stream, Fit, inspect, seek through an audio gap, open a frame, render a custom view and follow a measurement link. Compare desktop and report at the same revision.
-- **Audio Info lane.** Open a speech recording and its exported report. Verify that both show the same word intervals and pauses. In each view, select a time slot narrower than one display column and step to the next slot. The marker must land on the same block start in both views, and the background must follow the selected slot across its group. [Speech prompts](BackendExampleSpec.md#sds-speech-prompts) · [Time-slot selection](GuiSpec.md#time-slot-selection)
+- **Audio Info lane.** Open audio with timed annotations and its exported report. Verify that both show the same intervals and gaps. In each view, select a time slot narrower than one display column and step to the next slot. The marker must land on the same block start in both views, and the background must follow the selected slot across its group. [Time-slot selection](GuiSpec.md#time-slot-selection)
 
 [GUI acceptance](GuiSpec.md#gui-acceptance) · [Interface acceptance](InterfaceSpec.md#interface-acceptance) · [Demo checks](BackendExampleSpec.md#demo-acceptance)
 
