@@ -151,6 +151,7 @@ class LiveSource {
   }
   catalogue(ctx) {
     const cat = this.current.catalogue(ctx);
+    cat.toolbar = { pauseUpdates: { enabled: true, visible: true } };
     if (this.status) cat.diagnostics.push(this.status);
     return cat;
   }

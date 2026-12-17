@@ -72,21 +72,51 @@ function failTarget(view, req, kind, targetId, code = 'readFailed') {
     kind, targetId, code });
 }
 
-test('pausing viewport updates is available only to a host that opts in', () => {
+test('toolbar defaults, backend rules and host restrictions determine the menu and its checkmarks', () => {
   const { view } = laneViewer(false);
   view.options = {};
+  view.catalogue = {};
+  view.toolbarVisibility = new Map();
+  let menu;
+  view.popup = (_, items) => { menu = new Map(items.filter(Boolean).map(item => [item.label, item.checked])); };
+  view.menuConfig();
+  assert.deepEqual([...menu].filter(([, checked]) => checked).map(([label]) => label),
+    ['Zoom In', 'Zoom Out', 'Zoom to Fit', 'Jump to End']);
+  assert.equal(menu.has('Pause Viewport Updates'), false);
+
+  view.toolbarConfig = {
+    pauseUpdates: { visible: true }, in: { enabled: false, visible: true }, fit: { visible: false },
+    guides: { visible: true }, freeze: true, addTag: true, futureButton: true,
+    out: { enabled: 'false', visible: 'false' },
+  };
+  view.menuConfig();
+  assert.equal(menu.has('Pause Viewport Updates'), false, 'visibility alone cannot enable pause');
+  assert.equal(menu.has('Zoom In'), false);
+  assert.equal(menu.get('Zoom to Fit'), false);
+  assert.equal(menu.get('Horizontal Guide'), true);
+  assert.equal(menu.get('Zoom Out'), true, 'invalid fields inherit the defaults');
+  assert.ok(!menu.has('Freeze') && !menu.has('Add Data Tag File') && !menu.has('futureButton'));
+  view.toolbarConfig.pauseUpdates = { enabled: true };
+  view.menuConfig();
+  assert.equal(menu.get('Pause Viewport Updates'), false, 'menu only');
+  view.toolbarConfig.pauseUpdates = true;
+  view.menuConfig();
+  assert.equal(menu.get('Pause Viewport Updates'), true, 'boolean shorthand');
+  view.options.availableActions = ['guides'];
   assert.equal(view.available('pauseUpdates'), false);
-  view.action('pauseUpdates');
-  assert.ok(!view.viewportUpdatesPaused);
-  view.options.visibleActions = ['pauseUpdates'];
-  assert.equal(view.available('pauseUpdates'), true);
+  delete view.options.availableActions;
   view.options.readOnly = true;
   assert.equal(view.available('pauseUpdates'), false);
+  view.options = { visibleActions: ['pauseUpdates'] };
+  view.toolbarConfig = { pauseUpdates: false };
+  view.action('pauseUpdates');
+  assert.ok(!view.viewportUpdatesPaused);
 });
 
 test('pause holds the displayed graphs and slots across zooms until the latest viewport resumes', async () => {
   const { view, sent } = laneViewer(false);
-  view.options = { visibleActions: ['pauseUpdates'] };
+  view.options = {};
+  view.toolbarConfig = { pauseUpdates: { enabled: true, visible: true } };
   view.toolbarLayout = () => {};
   view.tracks[0].rangeScopeIds = [5];
   const points = [{ x: 0, min: 2, max: 12, next: 3 }];

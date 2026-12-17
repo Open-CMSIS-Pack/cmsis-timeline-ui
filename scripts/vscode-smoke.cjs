@@ -40,7 +40,6 @@ function checkObjectLifecycle() {
   const root = document.getElementById('viewer');
   const options = { transport: () => ({ readyState: 0, close() {} }) };
   const mount = () => ViewerUI.mount(root, options);
-  const first = mount();
   const catalogue = {
     sourceId: 'test',
     range: { start: 0, end: 1000 },
@@ -54,6 +53,30 @@ function checkObjectLifecycle() {
     })),
     graphTypes: [{handle: 1, name: 'XyGraph', version: '1.0'}],
   };
+  const probe = mount();
+  const pauseLabel = 'Pause Viewport Updates';
+  const pauseEntry = () => [...probe.menu.querySelectorAll('button')].find(b => b.textContent === pauseLabel);
+  const register = (sessionId, toolbar) => probe.message({ type: 'registered', version: '1.0', sessionId,
+    sourceId: 'test', catalogueRevision: 1, dataRevision: 1, catalogue: { ...catalogue, toolbar } });
+  register(1, { pauseUpdates: { enabled: true, visible: false }, guides: { visible: true } });
+  probe.config.click();
+  check(!probe.buttons.has('pauseUpdates') && pauseEntry()?.getAttribute('aria-checked') === 'false' &&
+    probe.buttons.has('guides'), 'Registration selects menu-only pause and a visible guide');
+  pauseEntry().click();
+  probe.closeMenu();
+  probe.message({ type: 'catalogue', sessionId: 1, catalogueRevision: 2, catalogue: { ...catalogue,
+    toolbar: { pauseUpdates: false, guides: false } } });
+  check(probe.buttons.has('pauseUpdates') && probe.buttons.has('guides'),
+    'Catalogue refresh preserves the registration profile and the user choice');
+  probe.resetDisplay();
+  check(!probe.buttons.has('pauseUpdates') && probe.buttons.has('guides'), 'Reset restores backend defaults');
+  probe.config.click();
+  register(2);
+  probe.config.click();
+  check(!probe.buttons.has('guides') && !probe.buttons.has('pauseUpdates') && !pauseEntry(),
+    'Registration without a toolbar restores GUI defaults and removes pause from the menu');
+  probe.dispose();
+  const first = mount();
   first.socket.onmessage({ data: JSON.stringify({ type: 'registered', version: '1.0', sessionId: 1,
     sourceId: 'test', catalogueRevision: 1, dataRevision: 1, catalogue }) });
   const group = first.panels.get('s');

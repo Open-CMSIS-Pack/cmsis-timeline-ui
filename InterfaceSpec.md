@@ -145,6 +145,7 @@ Publish ordered groups, subgroups and leaves with stable IDs. Send revisioned re
 | `graphTypes` | Array of `{handle,name,version}` registrations for the graph types in use. Handles are unique nonzero u16 integers within a binding. [Format rules](#graph-format-registration) |
 | `rangeScopes` | Optional array of `{id,scope,streamId?,signalId?,blockTimeSlots?,infoLane?}`. `scope` is `source`, `stream` or `substream`. Use a nonzero u32 `id`. `blockTimeSlots` defaults to `false`. A signal's scope IDs or an [InfoLane's](GuiSpec.md#infolane) direct scope binding refer to this array. |
 | `capabilities` | Array of supported method names, default `[]`. The GUI also accepts an object of method names mapped to booleans. The base RPCs apply regardless of advertisement. |
+| `toolbar` | Optional map of GUI action IDs to button defaults. Send it in the registration catalogue. The viewer reads it once per binding registration. [Toolbar configuration](#toolbar-configuration) |
 | Status and labels | Optional `title`, recording `label`, and `diagnostics` array of strings or `{message}` objects. `loading` and `frozen` default to `false` on a fresh view. |
 
 Keep referenced IDs and graph registrations stable. Ordinary signals belong to a stream or same-ID group. A recording-wide tag lane may use its own signal. Fields have `name,label?,unit?,signalId?,section?`. Header fields read `inspect.header`, other fields use `inspect.records`. Unplottable fields omit `signalId`. Without fields, use tree leaves or stream signals keyed by `fieldName` or `label`. Audio metadata supports `format,bitDepth,channels,sampleRate`, image metadata `pixelFormat,width,height`.
@@ -154,6 +155,24 @@ A stream or substream scope can declare `infoLane:{id,label,text?,signalIds?,ran
 Use `infoOnly:true` on a signal dedicated to an InfoLane, such as a Slices signal carrying word intervals. The signal has a regular catalogue ID and graph registration. Its content is requested through the lane and omitted from the selectable measurements and audio channels. A restricted assignment retains scopes of assigned signals and stream scopes with InfoLane declarations for explicitly assigned groups, including groups without signal leaves. Include the same-stream `infoOnly` signals referenced by those retained declarations. [SDS declarations](BackendExampleSpec.md#sds-time-slot-boxes)
 
 A stream can declare `vector3D:{inputs,label?}` for a [Vector3D view](GuiSpec.md#vector3d). Use three distinct scalar analysis signal IDs of that stream in X, Y, Z order with the same value unit. The default label is **3D vector**. Keep the declaration in bindings that contain all three inputs and in captures of those inputs. Requests for this view use the declared input order. [SDS example](BackendExampleSpec.md#sds-vector-view)
+
+#### Toolbar configuration
+
+The optional `registered.catalogue.toolbar` object gives defaults for known GUI action IDs. Each entry can set either or both boolean fields. `enabled: false` omits the action from the toolbar and its configuration menu. For an enabled action, `visible: true` initially checks the menu item and shows the button. `visible: false` offers it only in the menu. Omitted fields inherit the GUI or host profile. Most actions are enabled when applicable. `pauseUpdates` defaults to disabled and hidden.
+
+```json
+{
+  "toolbar": {
+    "pauseUpdates": { "enabled": true, "visible": true },
+    "end": { "visible": false },
+    "guides": { "visible": true }
+  }
+}
+```
+
+In this example, pause and the horizontal guide start on the toolbar, and Jump to End starts in **…**. The shorthand `true` sets both fields to true, and `false` disables the action. The GUI ignores unknown IDs, unknown fields and non-boolean field values. Host restrictions, required backend capabilities and read-only or focused views still determine which actions are applicable. [Action IDs](GuiSpec.md#host-options)
+
+The profile stays fixed until the next registration. Later catalogue updates can change capabilities and data. A user can change checkmarks for the current view or reset them to the registered defaults. Toolbar configuration is an optional protocol 1.0 field and requires no discovery RPC. [Registration and versions](#desktop-binding-and-control-messages)
 
 <a id="graph-type-registration"></a>
 
