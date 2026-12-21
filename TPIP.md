@@ -21,6 +21,7 @@ These are the third-party components used by the viewer and reference demos belo
 | --- | --- | --- |
 | Viewer npm archive | Codicons CSS and font | dist/THIRD_PARTY_NOTICES.txt; project license in dist/LICENSE |
 | Local SDS Viewer demo | Codicons CSS/font; bundled ws and yaml JavaScript | Repository-root THIRD_PARTY_NOTICES.txt and LICENSE; Codicons notices for HTML export in extensions/sds-viewer/dist/THIRD_PARTY_NOTICES.txt |
+| Standalone browser example | Codicons CSS/font and bundled ws JavaScript | LICENSE and THIRD_PARTY_NOTICES.txt in the example output |
 | Local analyzer backends demo | Bundled ws JavaScript | Repository-root THIRD_PARTY_NOTICES.txt and LICENSE |
 | Standalone HTML export | Codicons CSS and embedded font | Embedded, expandable licenses and third-party notices section |
 | Source checkout / reference backends | Dependencies installed separately with npm | Root THIRD_PARTY_NOTICES.txt for the root-lock versions |
@@ -29,11 +30,14 @@ Codicons is by Microsoft Corporation and contributors. Its upstream LICENSE incl
 
 The optional ws peers bufferutil and utf-8-validate are not installed by the root lockfile and are external to the bundles. They are not supplied in these artifacts. Node.js and VS Code are host prerequisites, not included in the packages. Independently installing the example backend manifests can resolve different versions; this report must be reassessed for those installations. Third-party custom view modules or user-supplied recordings require their own provenance and notices.
 
-## Build tools
+## Build and test tools
 
 | Package | Version | Repository | License |
 | --- | --- | --- | --- |
+| @playwright/test | 1.63.0 | [Source](https://github.com/microsoft/playwright) | Apache-2.0 |
 | esbuild | 0.28.2 | [Source](https://github.com/evanw/esbuild) | MIT |
+
+Playwright runs the standalone browser test. The browser and test runner are development tools only.
 
 esbuild bundles the viewer and local demos. It is a workspace dependency so that the viewer can be built with npm ci --omit=dev; the generated viewer package and HTML exports do not include the build tool. Its transitive and platform-specific dependencies are recorded in package-lock.json; this section is not a complete inventory or approval record for the development environment.
 
