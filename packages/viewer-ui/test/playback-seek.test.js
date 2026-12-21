@@ -332,3 +332,21 @@ test('a malformed media result and a decoder failure still report an audio error
     });
   }
 });
+
+test('low-rate PCM keeps playback duration when the decoder needs an 8 kHz header', async t => {
+  const { stream, viewer, request, contexts, media } = audioFixture(t);
+  const bytes = Buffer.alloc(2044);
+  bytes.write('RIFF');
+  bytes.write('WAVEfmt ', 8);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt32LE(1000, 24);
+  bytes.writeUInt16LE(2, 32);
+  const start = viewer.togglePlayback(stream, 'play', 0);
+  (await media(0))({ src: 'data:audio/wav;base64,' + bytes.toString('base64'), start: 0, end: 1 });
+  (await request('play', { streamId: stream.id, start: 0, time: 0, end: 1 }))(state(stream, 0));
+  await start;
+  const [node] = contexts[0].nodes;
+  assert.equal(node.playbackRate.value, 0.125);
+  assert.deepEqual(node.started, [1, 0, 0.125]);
+  assert.equal(bytes.readUInt32LE(24), 1000);
+});

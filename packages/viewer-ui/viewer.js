@@ -568,8 +568,21 @@
         throw new Error('Invalid audio segment.');
       const raw = atob(media.src.slice(media.src.indexOf(',') + 1));
       const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+      // Browser WAV decoders reject sensor rates below the Web Audio range.
+      // Change only the disposable decoding copy, then compensate on the source node.
+      let scale = 1;
+      if (bytes.length >= 44 && raw.startsWith('RIFF') && raw.slice(8, 16) === 'WAVEfmt ') {
+        const header = new DataView(bytes.buffer);
+        const encoding = header.getUint16(20, true), rate = header.getUint32(24, true);
+        const align = header.getUint16(32, true);
+        if ((encoding === 1 || encoding === 3) && rate > 0 && rate < 8000 && align > 0) {
+          scale = rate / 8000;
+          header.setUint32(24, 8000, true);
+          header.setUint32(28, 8000 * align, true);
+        }
+      }
       const buffer = await this.context.decodeAudioData(bytes.buffer);
-      return { buffer, start: media.start, end: Math.min(end, media.end) };
+      return { buffer, scale, start: media.start, end: Math.min(end, media.end) };
     }
     async prepare(start, end) {
       this.start = start;
@@ -620,15 +633,16 @@
       wanted = Math.max(wanted, chunk.start);
       const expected = this.anchor + (wanted - this.start) / this.clockUnitsPerSecond;
       const when = Math.max(expected, this.context.currentTime);
-      const offset = Math.max(0, (wanted - chunk.start) / this.unitsPerSecond + (when - expected) * this.rate);
+      const scale = chunk.scale ?? 1;
+      const offset = scale * Math.max(0, (wanted - chunk.start) / this.unitsPerSecond + (when - expected) * this.rate);
       const duration = Math.min(
         chunk.buffer.duration - offset,
-        (chunk.end - chunk.start) / this.unitsPerSecond - offset,
+        scale * (chunk.end - chunk.start) / this.unitsPerSecond - offset,
       );
       if (duration <= 0) return;
       const node = this.context.createBufferSource();
       node.buffer = chunk.buffer;
-      node.playbackRate.value = this.rate;
+      node.playbackRate.value = this.rate * scale;
       node.connect(this.context.destination);
       this.lastNode = node;
       node.onended = () => {
