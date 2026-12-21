@@ -135,7 +135,7 @@ class SidebarGroup extends SidebarItem {
     toggle.setAttribute('aria-expanded', !collapsed);
     name.append(toggle);
     if (!collapsed && st.kind === 'audio') name.append(this.playbackButton());
-    const title = element('strong', '', st.label);
+    const title = element('strong', '', viewer.options?.presentation?.streams?.[st.id]?.name || st.label);
     if (!viewer.options?.blockLayout) title.title = st.label;
     else if (st.description) name.title = st.description;
     name.append(title);
@@ -245,6 +245,8 @@ class FieldItem extends SidebarItem {
     const value = f.section === 'header' ? detail?.header?.[f.name] : detail?.records?.[0]?.[f.name];
     this.val.textContent = value == null ? '—' : this.viewer.valueText(value, f.signalId) + (f.unit ? ' ' + f.unit : '');
     this.val.title = this.val.textContent;
+    this.val.hidden = !!(this.viewer.options?.blockLayout && f.section !== 'header' &&
+      (detail?.recordCount ?? detail?.records?.length) > 1);
   }
 }
 

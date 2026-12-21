@@ -2765,10 +2765,14 @@
       if (p.records && p.lastDetail !== d) {
         p.lastDetail = d;
         p.records.replaceChildren();
-        if (d?.records?.length > 1) this.recordTable(p.records, d.records);
+        p.records.onscroll = null;
+        p.records.scrollTop = 0;
+        if (d?.records?.length > 1) this.recordTable(p.records, d.records, p, d);
       }
     }
-    recordTable(container, records) {
+    recordTable(container, records, panel, detail) {
+      const total = detail?.recordCount ?? records.length;
+      let pageOffset = 0, page = records, request = 0;
       const fields = Object.keys(records[0] || {});
       if (!fields.length) return;
       const table = element('table');
@@ -2781,7 +2785,24 @@
       container.append(table);
       let prev = -1;
       const render = () => {
-        const first = clamp(Math.floor(container.scrollTop / 20) - 2, 0, records.length - 1);
+        const first = clamp(Math.floor(container.scrollTop / 20) - 2, 0, total - 1);
+        const last = Math.min(total, first + 24);
+        if (first < pageOffset || last > pageOffset + page.length) {
+          const revision = ++request;
+          const offset = Math.max(0, first - 12);
+          this.call('inspect', { streamId: panel.st.id, time: detail.time, recordOffset: offset, recordLimit: 64 })
+            .then(next => {
+              if (panel.lastDetail !== detail || revision !== request || !container.isConnected ||
+                  next?.timeslot !== detail.timeslot || next?.recordCount !== total ||
+                  next?.recordOffset !== offset || !next.records?.length) return;
+              pageOffset = offset;
+              page = next.records;
+              prev = -1;
+              render();
+            }).catch(error => { if (panel.lastDetail === detail) this.setStatus(error.message); });
+          return;
+        }
+        request++;
         if (first === prev) return;
         prev = first;
         body.replaceChildren();
@@ -2795,18 +2816,17 @@
           body.append(row);
         };
         pad(first);
-        const last = Math.min(records.length, first + 24);
         for (let i = first; i < last; i++) {
           const tr = element('tr');
           for (const f of fields) {
-            const text = this.valueText(records[i][f]);
+            const text = this.valueText(page[i - pageOffset][f]);
             const td = element('td', '', text);
             td.title = text;
             tr.append(td);
           }
           body.append(tr);
         }
-        pad(records.length - last);
+        pad(total - last);
       };
       container.onscroll = render;
       render();
@@ -3174,6 +3194,10 @@
       if (panel?.st.kind === 'image' && !this.options?.blockLayout) {
         if (panel.previewSize) params.previewSize = panel.previewSize;
         else params.includeImage = false;
+      }
+      if (this.options?.blockLayout && panel?.st.kind === 'values' && this.capable('inspectPaging')) {
+        params.recordOffset = 0;
+        params.recordLimit = 64;
       }
       this.call('inspect', params)
         .then((result) => {
