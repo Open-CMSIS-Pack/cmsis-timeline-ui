@@ -3,11 +3,16 @@
   "private": true,
   "description": "Build tools and development examples for CMSIS Timeline UI",
   "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "node scripts/build-viewer-ui.js",
     "package": "node scripts/build-viewer-ui.js --pack",
     "release:prepare": "node scripts/prepare-release.js",
     "test": "node --test",
+    "build:standalone": "node examples/integrations/standalone/build.cjs",
+    "test:embedding": "npm run build:standalone && playwright test examples/integrations/standalone/embedding.spec.ts --output=out/embedding-results",
     "tpip": "node scripts/tpip.js",
     "tpip:check": "node scripts/tpip.js --check",
     "build:sds-viewer": "node scripts/build.js sds-viewer",
@@ -18,6 +23,7 @@
     "esbuild": "0.28.2"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "ws": "8.23.2",
     "yaml": "2.9.1"
   }
