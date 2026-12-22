@@ -23,12 +23,14 @@ The package guide shows how to mount the viewer and load its styles. [Package gu
 
 ## Develop and test the examples
 
-Install the development dependencies and run the full test suite from the repository root.
+Install the development dependencies and run the Node.js tests from the repository root.
 
 ```sh
 npm ci
 npm test
 ```
+
+The [standalone browser example](examples/integrations/standalone/README.md) shows how to embed two independent viewers without VS Code. Its guide includes the Chromium test commands.
 
 Open the repository root in VS Code, choose a configuration in **Run and Debug** and press **F5**. VS Code builds the selected demo and opens an Extension Development Host.
 

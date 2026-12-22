@@ -16,7 +16,7 @@ Actions are pinned to commit SHAs. Jobs use read-only repository access except f
 
 CI and CodeQL skip pushes and pull requests that change only Markdown, Markdown configuration, the nightly workflow or issue templates. Scorecard skips main pushes that change only Markdown or Markdown configuration. Dependency Review runs only for the `Open-CMSIS-Pack` owner; Nightly and Scorecard jobs run only for the canonical repository. Check the individual workflow files for the exact path filters and job conditions.
 
-The CI and Nightly build matrices use `ubuntu-24.04`, `windows-2022` and `macos-15`. CI packages after all three builds pass. Nightly uploads its Linux package as `cmsis-timeline-ui-nightly-linux`, retained for seven days. Node setup in CI, Nightly and TPIP reads the root `package.json`, but that manifest currently does not declare a Node version, so setup cannot resolve one from it. Local release instructions below use Node.js 22.
+The CI and Nightly build matrices use `ubuntu-24.04`, `windows-2022` and `macos-15`. CI packages after all three builds pass. Nightly uploads its Linux package as `cmsis-timeline-ui-nightly-linux`, retained for seven days. Node setup reads the Node.js requirement from the root `package.json`. The Linux jobs in CI and Nightly also run the [standalone embedding test](../examples/integrations/standalone/README.md#browser-test) in Chromium.
 
 TPIP fails when the checked-in report or notices are stale. Review dependency and license changes, then run `npm run tpip` and commit the resulting files. CI does not approve dependencies or commit generated changes to contributor branches.
 
