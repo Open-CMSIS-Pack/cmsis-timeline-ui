@@ -38,10 +38,17 @@ exports.openSource = () => {
     viewport({ signalId }, { t0, dt, width }, { signal: abort }) {
       const data = values[signal(signalId)];
       const points = [];
-      for (let i = 0; i < data.length; i++) {
+      const end = t0 + dt * width;
+      let i = 0;
+      while (i < data.length && i / 10 < t0) i++;
+      // Hold the last value before t0 only if another observation follows.
+      if (i > 0 && i < data.length) {
+        const value = data[i - 1];
+        points.push({ x: -1, min: value, max: value, next: value });
+      }
+      for (; i < data.length && i / 10 < end; i++) {
         abort.throwIfAborted();
-        const x = Math.floor((i / 10 - t0) / dt);
-        if (x < -1 || x >= width) continue;
+        const x = Math.min(width - 1, Math.floor((i / 10 - t0) / dt));
         const value = data[i];
         const last = points[points.length - 1];
         if (last?.x === x) {
@@ -50,7 +57,7 @@ exports.openSource = () => {
           last.next = value;
         } else points.push({ x, min: value, max: value, next: value });
       }
-      return { points, continuesRight: t0 + dt * width < range.end };
+      return { points, continuesRight: points.length > 0 && i < data.length };
     },
     ranges() { return []; },
     dispose() {},

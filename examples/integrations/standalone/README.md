@@ -12,7 +12,7 @@ npm run build:standalone
 node examples/integrations/standalone/dist/server.cjs
 ```
 
-Open the loopback URL printed by the server. Resize the browser, zoom each graph and close one view while navigating the other. Closing a view disposes its UI instance and revokes its binding. Restart the server to restore closed views. Press Ctrl+C to stop the server and worker.
+Open the loopback URL printed by the server. Resize the browser, zoom each graph and close one view while navigating the other. Closing a view disposes its UI instance and revokes its binding. Each tab has its own pair of bindings. Reload the page to restore closed views. Press Ctrl+C to stop the server and worker.
 
 The build creates a self-contained `dist/` directory with the [server](server.cjs), adapter, bundled controller and worker, viewer assets, license and notices. To run it outside this repository, copy the entire directory, including its local `node_modules`, and run `node server.cjs` there. The server is for local use only.
 
@@ -25,4 +25,4 @@ npx playwright install chromium --only-shell
 npm run test:embedding
 ```
 
-The [Playwright test](embedding.spec.ts) builds the example and copies it to an isolated temporary directory. It checks signal assignments, binary graph responses, resizing, independent navigation, disposal, binding revocation and server shutdown. It fails if the browser code accesses VS Code or Node.js host APIs. CI and Nightly run this test in Chromium on Linux.
+The [Playwright test](embedding.spec.ts) builds the example and copies it to an isolated temporary directory. It checks signal assignments, binary graph responses, resizing, isolation across tabs, independent navigation, disposal, binding revocation and server shutdown. It fails if the browser code accesses VS Code or Node.js host APIs. CI and Nightly run this test in Chromium on Linux.

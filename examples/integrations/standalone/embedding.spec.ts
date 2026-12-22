@@ -24,8 +24,8 @@ import { once } from 'node:events';
 test('a standalone application mounts, resizes, interacts with and disposes two independent package instances', async ({ page }) => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'analyzer-embedding-'));
     const errors: string[] = [];
-    const traffic: { token?: string; signals: string[]; viewports: number; graphs: number; closed: boolean }[] = [];
-    let example: { url: string; bindings: { url: string; token: string; sourceId: string }[]; close(): Promise<void> } | undefined;
+    const traffic: { url: string; token?: string; signals: string[]; viewports: number; graphs: number; closed: boolean }[] = [];
+    let example: { url: string; close(): Promise<void> } | undefined;
     try {
         // Run from a separate application tree containing only the generic runtime,
         // the installed UI package and the example. No extension or SDS adapter exists here.
@@ -40,7 +40,7 @@ test('a standalone application mounts, resizes, interacts with and disposes two 
         });
         page.on('pageerror', error => errors.push(error.message));
         page.on('websocket', socket => {
-            const connection: (typeof traffic)[number] = { signals: [], viewports: 0, graphs: 0, closed: false };
+            const connection: (typeof traffic)[number] = { url: socket.url(), signals: [], viewports: 0, graphs: 0, closed: false };
             traffic.push(connection);
             socket.on('close', () => { connection.closed = true; });
             socket.on('framesent', ({ payload }) => {
@@ -61,6 +61,22 @@ test('a standalone application mounts, resizes, interacts with and disposes two 
         await expect.poll(() => traffic.map(connection => connection.signals)).toEqual([['temperature'], ['pressure']]);
         expect(traffic[0].token).not.toBe(traffic[1].token);
         await expect.poll(() => traffic.every(connection => connection.graphs > 0)).toBe(true);
+        // A second tab must register its own pair without replacing either original session.
+        const tab = await page.context().newPage();
+        const tabTokens: string[] = [];
+        tab.on('websocket', socket => socket.on('framesent', ({ payload }) => {
+            if (typeof payload !== 'string') { return; }
+            const frame = JSON.parse(payload);
+            if (frame.type === 'register') { tabTokens.push(frame.token); }
+        }));
+        await tab.goto(example.url);
+        await expect(tab.locator('#second .viewer').getByText('Pressure', { exact: true }).first()).toBeVisible();
+        await expect.poll(() => tabTokens.length).toBe(2);
+        expect(new Set([...tabTokens, ...traffic.map(connection => connection.token)]).size).toBe(4);
+        await tab.getByRole('button', { name: 'Close temperature view' }).click();
+        await expect(tab.locator('#first')).toHaveAttribute('data-closed', 'true');
+        await tab.close();
+        expect(traffic.some(connection => connection.closed)).toBe(false);
         const counts = traffic.map(connection => connection.viewports);
         await page.setViewportSize({ width: 1320, height: 950 });
         await expect.poll(() => traffic.every((connection, i) => connection.viewports > counts[i])).toBe(true);
@@ -77,11 +93,11 @@ test('a standalone application mounts, resizes, interacts with and disposes two 
         await expect(page.locator('#first')).toHaveAttribute('data-closed', 'true');
         await expect.poll(() => traffic[0].closed).toBe(true);
         expect(traffic[1].closed).toBe(false);
-        const replay = new WebSocket(example.bindings[0].url);
+        const replay = new WebSocket(traffic[0].url);
         try {
             await once(replay, 'open');
             const closed = once(replay, 'close');
-            replay.send(JSON.stringify({ type: 'register', version: '1.0', token: example.bindings[0].token }));
+            replay.send(JSON.stringify({ type: 'register', version: '1.0', token: traffic[0].token }));
             expect((await closed)[0]).toMatchObject({ code: 1008 });
         } finally { replay.close(); }
         const beforeSecond = traffic[1].viewports;
