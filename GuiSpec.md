@@ -1,6 +1,6 @@
 # CMSIS Timeline UI browser API and GUI behavior
 
-Mount the timeline in a browser, desktop webview or offline report. Start with the [host API](#host-and-viewer-api), then [interaction](#gui-layout), [graph rendering](#graph-types) and [acceptance cases](#gui-acceptance). The [SDS Viewer profile](#sds-viewer-profile) defines the reference extension’s controls.
+Mount the timeline in a browser, desktop webview or offline report. Start with the [host API](#host-and-viewer-api), then [interaction](#gui-layout), [graph rendering](#graph-types) and [acceptance cases](#gui-acceptance).
 
 ## Host and viewer API
 
@@ -99,7 +99,7 @@ Give each row a stable presentation ID and bind its content independently of its
 
 Use the same ordering operations for InfoLanes and other rows in the viewer body or a group's content. `add(row)` appends a row. `insert(row, {before: siblingId})` or `insert(row, {after: siblingId})` places it relative to a sibling's stable presentation ID. Both operations place the sidebar and timeline cells together. Resolve anchors within the chosen container and reject unknown anchors or duplicate row IDs. Keep logical positions across filtering, collapse and row rebuilds.
 
-A group's first child follows its heading. In the default XY layout, the [split signal list and waveform area](#xygraph-group-layout) is one item in the group order. In the SDS profile, the [Data tags lane](#data-tags) retains its position below the ruler.
+A group's first child follows its heading. In the default XY layout, the [split signal list and waveform area](#xygraph-group-layout) is one item in the group order.
 
 Materialize source-declared InfoLanes first in the expanded group, in catalogue scope order. Follow the range binding in the source declaration. [Source catalogue](InterfaceSpec.md#source-catalogue-and-view-configuration)
 
@@ -111,9 +111,9 @@ To add content to a source-declared row, match its `groupId` and `id`, supply `t
 
 Keep each trace’s last drawable points, ranges and decoded crops, including offscreen. Reproject immediately on pan, zoom or resize. Replace traces independently when matching results are drawable. Allow coarse steps and partial crops while loading.
 
-During zoom-in, a cached Min/Max/Next aggregate can span several display columns. In Steps mode, connect its estimated extrema with straight segments inside that source column. Single values retain their steps and Discrete retains its per-column extrema. Draw magnified cached traces at 65% signal opacity, keep warning colours at full strength and show **Zoom preview** once at the lower right of the lane. Restore each trace's normal appearance on its matching reply. Hide the label when the lane shows no magnified cached data. [Audio zoom check](SdsTimelineRendering.md#audio-zoom-while-a-reply-is-pending)
+During zoom-in, a cached Min/Max/Next aggregate can span several display columns. In Steps mode, connect its estimated extrema with straight segments inside that source column. Single values retain their steps and Discrete retains its per-column extrema. Draw magnified cached traces at 65% signal opacity, keep warning colours at full strength and show **Zoom preview** once at the lower right of the lane. Restore each trace's normal appearance on its matching reply. Hide the label when the lane shows no magnified cached data. [Audio zoom check](TimelineRendering.md#audio-zoom-while-a-reply-is-pending)
 
-Recover the latest visible raster after an unsuccessful send. Retry a transient viewport read failure once and preserve each lane's last drawable block while waiting. [Recovery checks](SdsTimelineRendering.md#recovering-the-fine-raster)
+Recover the latest visible raster after an unsuccessful send. Retry a transient viewport read failure once and preserve each lane's last drawable block while waiting. [Recovery checks](TimelineRendering.md#recovering-the-fine-raster)
 
 After idle, dispatch the first viewport request by the end of the input task. During navigation, send the latest pending viewport on the first animation frame at least 16 ms after the last dispatch, even under timer throttling. Draw from cache at display refresh rate. [Reply matching](InterfaceSpec.md#delivery-and-failures)
 
@@ -184,15 +184,17 @@ Media groups offer Play/Pause. The active clock drives the green marker. Offer s
 
 Use common vertical grid lines and show time/div on the ruler. For target interval `span × 105 / width` (CSS px), round up to 1, 2, 5 or 7 per decade. From 45 s, round up to 1, 2, 5, 10, 15, 30 min, 1, 2, 4, 6, 12 h, or 1, 2, 7, 14 days. Beyond that sequence use decimal steps.
 
-Draw each ruler tick and its grid line at the same horizontal position in every timeline lane. SDS slot outlines follow block boundaries, which can fall between ticks. [SDS rendering checks](SdsTimelineRendering.md#time-grid-alignment)
+Draw each ruler tick and its grid line at the same horizontal position in every timeline lane. Time-slot outlines follow block boundaries, which can fall between ticks. [Grid alignment checks](TimelineRendering.md#time-grid-alignment)
 
 ### Toolbar
 
 Use one ordered action list for toolbar and menu. Provide stream multi-select. Fix `…` at the right edge and scroll only command groups. Separate nonempty groups vertically on the toolbar and horizontally in the menu. Right-align checkboxes and apply changes immediately. Clamp menus to the view. Support keyboard navigation. [Action IDs and defaults](#host-options)
 
+Hosts can include `pauseUpdates` in `visibleActions`. Pause keeps cached graphs and ranges available for zoom and pan. Resume requests the current viewport. [Pause and resume checks](TimelineRendering.md#audio-zoom-while-a-reply-is-pending)
+
 ### Cursor readout
 
-On every repaint, clear the complete backing bitmap of each visible lane and the ruler in device pixels. Draw the new frame in CSS coordinates within its own cell. At fractional display scales, verify that moving the cursor clears its former bottom pixel and preserves the separator and the lane below. [Cursor trail check](SdsTimelineRendering.md#cursor-trails-at-lane-boundaries)
+On every repaint, clear the complete backing bitmap of each visible lane and the ruler in device pixels. Draw the new frame in CSS coordinates within its own cell. At fractional display scales, verify that moving the cursor clears its former bottom pixel and preserves the separator and the lane below. [Cursor trail check](TimelineRendering.md#cursor-trails-at-lane-boundaries)
 
 With Snap off, move the pointer line on every move and start `cursor` in the input task even with throttled timers. While busy retain only the latest pending position. Paint each result at its queried position on the next paint (`X` for a confirmed miss) and immediately service the pending read. Invalidate stale results on lane exit, channel or Snap mode change, or session retirement.
 
@@ -225,7 +227,9 @@ Collect each matching scope once. Paint behind XY, above filmstrip pixels and be
 | Measurement out of range / Display clipping / Incomplete capture | Use a red line with tooltip for instrument violations, orange for display clipping and a red outline for incomplete event, exception or thread capture. |
 | Highlight / Dim / Outline | Shade the background, reduce emphasis or draw a border respectively. |
 | Marker / Run start / Run stop | Draw a vertical at X1. Use blue for program start/stop. |
-| Time slot | When enabled, outline covered columns in neutral light gray (`#aaaaaa80`, one CSS pixel). A point occupies one column. [Dedicated SDS display](#sds-time-slot-display) |
+| Time slot | When enabled, outline covered columns in neutral light gray (`#aaaaaa80`, one CSS pixel). A point occupies one column. [Time-slot selection](#time-slot-selection) |
+
+When enabled for a signal lane, draw time-slot boxes behind waveform and XY graphs and above filmstrip pixels. The optional audio overlay fills the inspected block in `#aaaaaa30` during ordinary marker inspection. Suppress that inspection fill while the group's slot lane is selected or a slot in the group is highlighted. Use the same per-lane overlay settings in focused windows. [Time-slot selection](#time-slot-selection)
 
 ### XyGraph
 
@@ -279,7 +283,7 @@ Batch equal style and phase in one stroke with separate subpaths. Each point own
 
 #### Recording comparison
 
-SDS Compare aligns starts or corresponding events to zero for one numeric signal per recording from two recordings with matching units. Stack lanes on one Y scale. Preserve source identity, caches, annotations and routing for inspection and export.
+Use the aligned timeline supplied by the backend. Preserve each input’s identity, caches, annotations and routing for inspection and export.
 
 With `sharedYScale:true`, when a waveform lane in an expanded comparison group intersects the viewport, request **all enabled signals in that group** together, including its offscreen lanes. Fit to recording uses the same set. Recompute when membership or limits change. [Comparison inspection](BackendExampleSpec.md#comparison-inspection-result)
 
@@ -289,7 +293,7 @@ Draw each slice start as a two-CSS-pixel vertical stroke in the signal color, wi
 
 ### Tag lane
 
-Use one sidebar/timeline row. Anchor labels at their X column and draw interval extents from common highlights. Identify kind and scope. Keep colliding tags individually addressable even when labels share a column. [SDS tag rules](#data-tags)
+Use one sidebar/timeline row. Anchor labels at their X column and draw interval extents from common highlights. Identify kind and scope. Keep colliding tags individually addressable even when labels share a column.
 
 ### Audio
 
@@ -331,40 +335,6 @@ Place custom presentations below their signal or stream. Isolate renderer errors
 
 Open with the exported zoom, marker and visibility, including a detached window’s selection. Keep terminal point tags and time slots inside the right edge when fitting the capture or restoring its upper bound. Allow enabling any recorded stream. Navigation, inspection, media and custom views work offline. HTML re-export copies the same capture with current display state. Measurement links move the marker to the cited observation. [Report contract](InterfaceSpec.md#create-and-reopen-an-interactive-html-report)
 
-## SDS Viewer profile
-
-### SDS layout and controls
-
-| Element | SDS profile |
-| --- | --- |
-| Layout | Top ruler, sidebar minimum 80 px, one panel per displayed stream. Show the catalogue label once in its full-width heading. To the right show `<description> blocks: <count> size: <bytes> bytes`, using the catalogue count and selected inspection payload size (— if unknown). Omit absent description. The status bar shows the recording label, visible interval, cursor wall-clock time, active stream’s original block timeslot when available, and loading or validation status. |
-| Default toolbar | **Displayed Streams** (`list-selection`), **Zoom In** (`zoom-in`), **Zoom Out** (`zoom-out`), **Zoom to Fit** (`screen-full`), **Previous Block** (`arrow-left`), **Next Block** (`arrow-right`), **Add Data Tag File** (`new-file`). Use Codicons and tooltips. Zoom at center. Fit displayed streams and applicable tags. Changing selection preserves the recording label and viewport. |
-| Tags | Place one tag lane below the ruler when an applicable file exists, including an empty file. [Scope and labels](#data-tags) |
-| Media | Sidebar shows image format, dimensions and proportional preview, or the [audio layout](#audio). The right pane shows a filmstrip or waveform. Double-click a frame in the filmstrip to open the full-size image. Both media panels omit scalar checkboxes. |
-| Values | Use the [XY group layout](#xygraph-group-layout) for scalar streams and comparisons, with one stacked lane per enabled signal. Header fields appear once per block, content records in full in a table. Show class values as `2 (car)` or `7 (?)` in tables/tooltips and plot their numeric index. Unknown labels leave the block valid. |
-
-For the SDS layout, the host passes `rulerPosition:"top"`, `zoomAnchor:"center"`, `fitScope:"displayed"` and `visibleActions:["streams","in","out","fit","prev","next","addTag"]`. Offer tag creation for sources with the `addTagFile` capability in editable views. [Mount options](#host-options)
-
-Only the SDS demo's VS Code host adds `pauseUpdates` to `visibleActions` for recording panels. Comparisons, HTML reports and other shipped hosts omit it. This opt-in uses the host configuration and requires no backend capability or new RPC. **Pause Viewport Updates** holds the panel's cached graphs and ranges while the user zooms or pans. **Resume Viewport Updates** requests the visible lanes at the current zoom. [SDS demo verification](SdsTimelineRendering.md#audio-zoom-while-a-reply-is-pending)
-
-### SDS time-slot display
-
-The SDS backend declares an [InfoLane](#infolane) labelled **Info** for a stream once it has at least one indexed block. In an SDS comparison, label each eligible substream's row `Info · <source name>`. Display the declared rows directly below the expanded group heading.
-
-Bind the lane directly to its scope and draw the declared `0x17` range type using the common [point and interval styles](#shared-timeline-ranges). Leave gaps clear. Request ranges when the lane is visible in the viewport, including when all signal curves are unchecked. Recreate the lane from the source catalogue when reopening a desktop view or HTML report. [SDS intervals](BackendExampleSpec.md#sds-time-slot-boxes)
-
-When the speech example supplies word intervals, draw their **Slices** signal in the audio group's **Info** row alongside the slot boundaries. The colored stroke before each word marks its clip start and the translucent area extends to the clip end. Clicking the word selects the underlying time slot. [SDS speech prompts](BackendExampleSpec.md#sds-speech-prompts)
-
-When enabled for a signal lane, draw time-slot boxes behind waveform and XY graphs and above filmstrip pixels. The optional audio overlay fills the inspected block in `#aaaaaa30` during ordinary marker inspection. Suppress that inspection fill while the group's slot lane is selected or a slot in the group is highlighted. Use the same per-lane overlay settings in focused windows. [Time-slot selection](#time-slot-selection)
-
-### Data tags
-
-Show recording-wide tags for every selection and stream tags for visible streams. Label stream tags `<streamId> · <text>` and recording tags with their text. Distinguish points and intervals by extent. **Add Data Tag File** selects a scope. In the [YAML fixture](BackendExampleSpec.md#sds-tag-files), draw **A · trigger** at 10 and **A · gate, open** at 25, highlighting columns 25–39.
-
-### Restoring a view
-
-Restore stream and signal visibility, derived views and layers. Before the first viewport, restore finite start and positive finite span in matching units, otherwise Fit. Later indexing preserves a restored interval. Restore the paused marker, then focus and scroll after row creation. Legacy XY overview focus maps to the enabled `focus.signal` lane or the group heading. Report an unreadable/unsupported companion and allow viewing. Divider width is session-local. [State storage](BackendExampleSpec.md#project-state-and-lifecycle)
-
 ## GUI acceptance
 
 <a id="acceptance-cases-for-017"></a>
@@ -378,7 +348,7 @@ Restore stream and signal visibility, derived views and layers. Before the first
 | Continuous pointer moves with throttled timers and a delayed read, then leave/change lane | Values update during motion at their queried positions. First completion dispatches latest pending read. A late result cannot snap the line or revive a retired label. |
 | Hold Shift and move back and forth between transitions at 40 and 60, then left-click | The red line switches from 40 to 60 past 51, and returns to 40 below 49. During delayed reads it holds its confirmed transition. The green marker uses the same threshold for the click and moves once the transition is confirmed. |
 | Select A, hold Shift over B, then move to C while B's reply is pending | Snap reads B and then C. The late reply for B leaves C untouched. Left-click places the marker using C. Changing the selection while hovering leaves the mouse snap target on C. |
-| Select A, hover B and step right twice, then left, in generic and SDS profiles | Keys and transition buttons follow successive edges of A from the marker. Switching selection retires a pending step. Block buttons still visit block starts. |
+| Select A, hover B and step right twice, then left, with different host toolbar configurations | Keys and transition buttons follow successive edges of A from the marker. Switching selection retires a pending step. Block buttons still visit block starts. |
 | Left drag 50 px right in [0,1000] at width 500, then right drag 75% to 25% | Start −100, shaded interval [150,650], Fit on release. Escape, cancel or stationary right-click preserves marker. |
 | Open a context menu, then click its originating sidebar cell, the timeline, or another control outside the menu | Each click dismisses the menu and still performs the clicked control’s normal action. |
 | Open mono and stereo audio with a narrow sidebar | Play/Pause and the stream name share the heading. Format stays below the heading and wraps. Each channel with a supplied name has its own line. |
@@ -405,26 +375,28 @@ Restore stream and signal visibility, derived views and layers. Before the first
 | Reorder nested XY, uncheck one, collapse and reopen | Full-width header/toggle remains. One click each way preserves order, checked lanes, derived choices and focus behavior. One value line per signal, scale editor available, no pin action. |
 | With comparison lane A visible and enabled B offscreen, change limits and uncheck B | Request and scale both until B is disabled. Then use A alone. Repeat offline. |
 | Restore legacy overview focus for B | Enabled B receives focus, otherwise heading. Preserve interval and marker. |
-| Open the gyro fixture in a light theme with cursor readouts off, then enable its declared 3D view, X spectrogram and custom angular speed | All three XY lanes show their upper and lower limits in the theme foreground. The fixture has 96 × 32 float32 XYZ samples at 256 Hz (12 s). X has 16 Hz and is 60 deg/s at 3 s. Z has 32 Hz. Each view can detach. [Fixture generator](examples/gyroscope/generate.py) |
+| Enable a declared 3D vector, spectrogram and custom view on three scalar inputs with cursor readouts off. | In a light theme, each lane shows its limits in the foreground color. Each derived view can detach. |
 | Remove the vector declaration while keeping the same XY signals and metadata | The 3D view and its menu action disappear. The spectrogram remains available on each XY signal. |
-| Hide 3D in the gyro group menu and reopen the report | **Show 3D angular velocity** is unchecked in the group and input menus. Each command restores exactly one painted lane. |
-| Restore one of two eligible gyros, then remove one required axis | Only chosen stream gains the lane and loses eligibility. Other stream stays eligible. |
+| Hide a named vector view in the group menu and reopen the report | The action uses the declared label and is unchecked in the group and input menus. Each command restores exactly one painted lane. |
+| Restore a vector view on one of two eligible streams, then remove one required axis | The chosen stream gains the lane, then loses it when the axis disappears. The other stream stays eligible. |
 | Append a top-level InfoLane, then insert another before a group. Insert an InfoLane before the split XY area inside the group. | Both cells follow the same order and have the same height as a group heading. Collapse hides the child lane, and re-expansion restores its position. Top-level lanes retain their order. |
 | Add a host caption to a source InfoLane by group and row ID. Pan, zoom and click a slot under the caption. | One labelled row contains the fixed caption and the timed content. The caption stays in place and the slot hit follows the time axis. |
 | Toggle **Time-slot boxes** on an audio lane, a filmstrip and an XY lane in turn. | Only the selected lane's overlay changes. All overlays start off. The dedicated **Info** lane follows the catalogue declaration throughout. |
-| Open speech recording 1 on desktop and offline. Zoom across the first two words. | The orange stroke before `zero` in **Info** marks its clip start at 0.500 s. The translucent orange interval ends at 1.280875 s. Slot boundaries continue through the pause until `one` starts at 1.780875 s. The PCM channel is the audio group's only waveform. |
+| Reopen an audio capture with interval annotations in a scoped InfoLane. | Intervals and gaps match the live view. Annotation signals stay out of the audio channel list. |
 | With overlays off, click slot A, then B, then a different pixel inside B. | The marker visits each slot start. The background moves from A to B across the group, then clears. Signal colors and stroke widths match the unselected traces. |
 | Step left and right on **Info**, then Shift-step across a slot boundary. Repeat with shading off. | Plain steps visit distinct slot starts. Shift-steps move one timeline pixel. Active shading follows the marker into the new slot. Stepping with shading off leaves it off. |
 | Highlight slot A in **Info**. Click inside slot B on a signal in the same group, then use Left/Right. Repeat for audio, video and XY, including a snapped click on XY. | The green marker follows signal navigation. Slot A stays shaded throughout. |
 | Select an audio **Info** slot. Click an XY signal in another group and step right. | Audio keeps its original slot shaded. The shared marker moves and XY shading stays off. |
 | With the audio slot still shaded, click a slot in XY **Info** and step to the next XY slot. Click the selected audio slot again, then toggle off the selected XY slot. | Both slots are shaded together. Only the XY shading moves during the step. Toggling audio off leaves the XY slot shaded until its own toggle. |
-| Open an SDS audio recording with a tag file, then clear every selectable curve in an SDS group and pan. | **Data tags** appears below the ruler. The backend-declared **Info** lanes keep showing ranges. A visible lane can request ranges with an empty trace list. |
-| Open an empty SDS stream, append a complete block with zero payload bytes, then empty the stream again. | The scope advertises support throughout. The **Info** lane appears with the point slot and is removed when the stream becomes empty. |
-| Compare two recordings with different SDS block boundaries and select a slot in the first recording's **Info** row. | Each row identifies its source and shows its own boundaries. Shading follows the first source's interval on its InfoLane and on both data lanes. |
+| Clear every selectable curve in a group and pan. | A visible InfoLane still requests its bound ranges with an empty trace list. |
+| Add an InfoLane with a point range in a catalogue update, then remove the declaration. | The row appears with a one-column point and disappears on removal. |
+| Compare two recordings with different aligned block boundaries and select a slot in the first recording's **Info** row. | Each row identifies its source and shows its own boundaries. Shading follows the first source's interval on its InfoLane and on both data lanes. |
 | Reopen project/report with slots enabled, selected derived lanes and legacy renderer mutes | Restore the slots and cursor settings. Draw all selected lanes and save the updated view state without renderer mutes. |
 | 8 Hz PCM tone and video brightness at 64 Hz | Both peak at 8 Hz. A gap invalidating an FFT window leaves a transparent column on desktop and offline. |
 
 ### Viewer lifecycle
+
+Restore stream and signal visibility, derived views and layers. Before the first viewport, restore finite start and positive finite span in matching units, otherwise Fit. Later indexing preserves a restored interval. Restore the paused marker, then focus and scroll after row creation. Legacy XY overview focus maps to the enabled `focus.signal` lane or the group heading. Divider width is session-local.
 
 On desktop and offline, query API version before mount and on every presentation type, including custom renderer wrappers. Each returns `0x0100`. Rebuild rows, retain assigned renderers, dispose and remount. One context-menu gesture triggers once. Include disabled signals, stereo channels, derived/focused windows and keyboard focus.
 
