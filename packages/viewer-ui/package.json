@@ -17,6 +17,7 @@
   "files": [
     "viewer.js",
     "viewer-objects.js",
+    "annotations.js",
     "ui-events.js",
     "analysis-views.js",
     "custom-view.d.ts",

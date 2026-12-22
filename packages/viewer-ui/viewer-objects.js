@@ -18,6 +18,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 'use strict';
 
+const { drawAnnotations } = require('./annotations');
+
 class ViewerObject {
   constructor(viewer, id) {
     this.viewer = viewer ?? this;
@@ -133,9 +135,24 @@ class SidebarGroup extends SidebarItem {
     toggle.setAttribute('aria-expanded', !collapsed);
     name.append(toggle);
     if (!collapsed && st.kind === 'audio') name.append(this.playbackButton());
-    const title = element('strong', '', st.label);
-    title.title = st.label;
+    const title = element('strong', '', viewer.options?.presentation?.streams?.[st.id]?.name || st.label);
+    if (!viewer.options?.blockLayout) title.title = st.label;
+    else if (st.description) name.title = st.description;
     name.append(title);
+    if (viewer.options?.blockLayout && viewer.options.onBlockAction) {
+      const item = viewer.options.presentation?.streams?.[st.id];
+      const menu = iconButton('ellipsis', 'Stream actions — ' + st.label, e => {
+        viewer.popup(e.currentTarget, [
+          { label: 'Recording set', checked: !!item?.member,
+            disabled: !item?.name || !viewer.options.presentation?.configurable,
+            click: () => viewer.options.onBlockAction({type:'membership', streamId:st.id, member:!item.member}) },
+          { label: 'Add stream tag file', disabled: !item?.name || !!item.lane,
+            click: () => viewer.options.onBlockAction({type:'createTags', streamId:st.id}) },
+        ]);
+      }, this);
+      menu.setAttribute('aria-haspopup', 'menu');
+      name.append(menu);
+    }
     name.draggable = true;
     this.listen(name, 'dragstart', e => e.dataTransfer.setData('text/x-viewer-stream', st.id));
     this.listen(name, 'dragover', e => e.preventDefault());
@@ -228,6 +245,8 @@ class FieldItem extends SidebarItem {
     const value = f.section === 'header' ? detail?.header?.[f.name] : detail?.records?.[0]?.[f.name];
     this.val.textContent = value == null ? '—' : this.viewer.valueText(value, f.signalId) + (f.unit ? ' ' + f.unit : '');
     this.val.title = this.val.textContent;
+    this.val.hidden = !!(this.viewer.options?.blockLayout && f.section !== 'header' &&
+      (detail?.recordCount ?? detail?.records?.length) > 1);
   }
 }
 
@@ -251,14 +270,16 @@ class MediaSidebar extends SidebarItem {
     if (st.kind === 'image') {
       const m = st.image || {};
       const dimensions = m.width && m.height ? m.width + ' × ' + m.height : '';
-      side.append(group.playbackButton(), element('span', 'sv-meta', [m.pixelFormat, dimensions].filter(Boolean).join(' · ')));
+      side.append(group.playbackButton());
+      side.append(element('span', 'sv-meta', [m.pixelFormat, dimensions].filter(Boolean).join(' · ')));
       const button = element('button', 'sv-thumb');
       button.type = 'button';
       button.title = 'Open video window';
       button.setAttribute('aria-label', 'Open video window for ' + st.label);
       this.listen(button, 'click', () => viewer.openMedia(st, 'video'));
       group.thumb = element('img');
-      group.thumb.alt = 'Frame at the cursor';
+      group.thumb.alt = viewer.options?.blockLayout ? 'Frame at the marker' : 'Frame at the cursor';
+      if (viewer.options?.blockLayout) this.listen(group.thumb, 'load', () => viewer.queueDraw());
       group.thumb.draggable = false;
       group.thumb.hidden = true;
       button.append(group.thumb);
@@ -395,8 +416,10 @@ class TimelineLane extends RowObject {
     const selected = inspectingAudio ? viewer.details.get(this.st.id) : null;
     const filmstrip = !this.info && this.st?.kind === 'image';
     if (!filmstrip) this.drawRanges(ctx, ranges, h, dt, selected);
+    if (this.annotations) drawAnnotations(ctx, this.annotations, viewer.start, dt, w, h, palette);
     this.zoomPreview = false;
     for (const id of this.ids) {
+      if (filmstrip && viewer.options?.blockLayout) continue;
       const block = viewer.blocks.get(id);
       const renderer = viewer.renderers.get(id);
       if (!block || !renderer) continue;
@@ -409,7 +432,14 @@ class TimelineLane extends RowObject {
         ctx.restore();
       }
     }
-    if (filmstrip) this.drawRanges(ctx, ranges, h, dt, selected);
+    if (filmstrip && viewer.options?.blockLayout) {
+      const frame = viewer.panels.get(this.st.id)?.thumb;
+      if (frame && !frame.hidden && frame.complete && frame.naturalWidth) {
+        const scale = Math.min(w / frame.naturalWidth, h / frame.naturalHeight);
+        const width = frame.naturalWidth * scale, height = frame.naturalHeight * scale;
+        ctx.drawImage(frame, (w - width) / 2, (h - height) / 2, width, height);
+      }
+    } else if (filmstrip) this.drawRanges(ctx, ranges, h, dt, selected);
     if (this.zoomPreview && !this.previewLabel) {
       this.previewLabel = element('span', 'sv-zoom-preview', 'Zoom preview');
       this.slot.append(this.previewLabel);

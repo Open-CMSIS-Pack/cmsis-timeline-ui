@@ -22,6 +22,7 @@
   const analysisViews = require('./analysis-views');
   const { ViewerObject, RowList, SidebarGroup, SidebarItem, ValueSidebar, MediaSidebar, InfoLane, TimelineLane, TimelineRenderer,
     rendererClass, element, iconButton, num, snapCanvas, timeSlotOverlayId } = require('./viewer-objects');
+  const { annotations } = require('./annotations');
   const { UI_EVENT_VERSION, EVENT_FLOW_VERSION, SessionEvents, uiEvent } = require('./ui-events');
   const mouseModifiers = e => ({shiftKey: !!e.shiftKey, ctrlKey: !!e.ctrlKey, altKey: !!e.altKey, metaKey: !!e.metaKey});
   const colours = ['#38a5e8', '#ee9950', '#67bc8e', '#bf8dde', '#ddbf48', '#ec80a2', '#67c6cc'];
@@ -82,6 +83,21 @@
       if (abs >= factor || factor === 1) return `${num(ns / factor)} ${suffix}`;
     }
   }
+  // The recording ruler uses a single precision for every visible stream.
+  function blockTimeText(seconds, microseconds) {
+    if (!finite(seconds)) return '—';
+    const scale = microseconds ? 1e6 : 1e3;
+    const ticks = Math.round(Math.abs(seconds) * scale);
+    const whole = Math.floor(ticks / scale);
+    const hours = Math.floor(whole / 3600);
+    const minutes = Math.floor(whole / 60) % 60;
+    const pad = n => String(n).padStart(2, '0');
+    const prefix = hours ? hours + ':' + pad(minutes) + ':' : minutes ? minutes + ':' : '';
+    const ms = Math.floor(ticks / (scale / 1000)) % 1000;
+    return (seconds < 0 && ticks ? '-' : '') + prefix + (prefix ? pad(whole % 60) : whole) +
+      ':' + ms + (microseconds ? '.' + ticks % 1000 : '');
+  }
+
   function parseScale(text, unit = '') {
     const match = String(text)
       .trim()
@@ -552,8 +568,21 @@
         throw new Error('Invalid audio segment.');
       const raw = atob(media.src.slice(media.src.indexOf(',') + 1));
       const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+      // Browser WAV decoders reject sensor rates below the Web Audio range.
+      // Change only the disposable decoding copy, then compensate on the source node.
+      let scale = 1;
+      if (bytes.length >= 44 && raw.startsWith('RIFF') && raw.slice(8, 16) === 'WAVEfmt ') {
+        const header = new DataView(bytes.buffer);
+        const encoding = header.getUint16(20, true), rate = header.getUint32(24, true);
+        const align = header.getUint16(32, true);
+        if ((encoding === 1 || encoding === 3) && rate > 0 && rate < 8000 && align > 0) {
+          scale = rate / 8000;
+          header.setUint32(24, 8000, true);
+          header.setUint32(28, 8000 * align, true);
+        }
+      }
       const buffer = await this.context.decodeAudioData(bytes.buffer);
-      return { buffer, start: media.start, end: Math.min(end, media.end) };
+      return { buffer, scale, start: media.start, end: Math.min(end, media.end) };
     }
     async prepare(start, end) {
       this.start = start;
@@ -604,15 +633,16 @@
       wanted = Math.max(wanted, chunk.start);
       const expected = this.anchor + (wanted - this.start) / this.clockUnitsPerSecond;
       const when = Math.max(expected, this.context.currentTime);
-      const offset = Math.max(0, (wanted - chunk.start) / this.unitsPerSecond + (when - expected) * this.rate);
+      const scale = chunk.scale ?? 1;
+      const offset = scale * Math.max(0, (wanted - chunk.start) / this.unitsPerSecond + (when - expected) * this.rate);
       const duration = Math.min(
         chunk.buffer.duration - offset,
-        (chunk.end - chunk.start) / this.unitsPerSecond - offset,
+        scale * (chunk.end - chunk.start) / this.unitsPerSecond - offset,
       );
       if (duration <= 0) return;
       const node = this.context.createBufferSource();
       node.buffer = chunk.buffer;
-      node.playbackRate.value = this.rate;
+      node.playbackRate.value = this.rate * scale;
       node.connect(this.context.destination);
       this.lastNode = node;
       node.onended = () => {
@@ -645,8 +675,14 @@
       const actions = element('div', 'sv-toolbar-actions');
       this.el.append(actions);
       viewer.buttons = new Map();
-      for (const list of groups) {
-        const shown = list.filter((a) => viewer.visibleActions.has(a[0]) && viewer.available(a[0]));
+      const blockGroups = [
+        groups[1].slice(0, 3),
+        [['first', 'First Block', 'debug-step-back', 'Select the earliest displayed block'],
+          ...groups[2].slice(0, 2),
+          ['last', 'Last Block', 'debug-step-over', 'Select the latest displayed block']],
+      ];
+      for (const list of viewer.options.blockLayout ? blockGroups : groups) {
+        const shown = list.filter((a) => (viewer.options.blockLayout || viewer.visibleActions.has(a[0])) && viewer.available(a[0]));
         if (!shown.length) continue;
         const g = element('div', 'sv-toolgroup');
         actions.append(g);
@@ -655,11 +691,43 @@
           const b = iconButton(paused ? 'debug-continue' : icon,
             paused ? 'Resume Viewport Updates — Load the current view' : label + ' — ' + help,
             (e) => viewer.action(id, e.currentTarget), this);
+          if (id === 'first' || id === 'last') {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('width', '16');
+            svg.setAttribute('height', '16');
+            const path = document.createElementNS(svg.namespaceURI, 'path');
+            path.setAttribute('d', 'M3 2v12M13 3L6 8l7 5z');
+            path.setAttribute('stroke', 'currentColor');
+            path.setAttribute('fill', 'none');
+            if (id === 'last') path.setAttribute('transform', 'translate(16 0) scale(-1 1)');
+            svg.append(path);
+            b.replaceChildren(svg);
+          }
           if (id === 'pauseUpdates') b.setAttribute('aria-pressed', !!paused);
           if (id in viewer.flags) b.setAttribute('aria-pressed', !!viewer.flags[id]);
           viewer.buttons.set(id, b);
           g.append(b);
         }
+      }
+      if (viewer.options.blockLayout) {
+        const { onBlockAction, presentation } = viewer.options;
+        if (onBlockAction) {
+          const add = iconButton('new-file', 'Add Data Tag File — Create global recording tags',
+            () => onBlockAction({type:'createTags'}), this);
+          add.disabled = !!presentation?.global || !Object.values(presentation?.streams || {}).some(s => s.name);
+          actions.append(add);
+        }
+        if (viewer.annotations?.warnings.length) {
+          const text = viewer.annotations.warnings.join('\n');
+          const warning = element('span', 'codicon codicon-warning');
+          warning.title = text;
+          warning.setAttribute('aria-label', text);
+          warning.style.marginLeft = 'auto';
+          this.el.append(warning);
+          if (text !== viewer.lastWarnings) onBlockAction?.({type:'warning', text});
+          viewer.lastWarnings = text;
+        } else viewer.lastWarnings = '';
+        return;
       }
       viewer.config = iconButton('ellipsis', 'Configure Toolbar — Choose visible commands',
         e => viewer.menuConfig(e.currentTarget), this);
@@ -713,8 +781,12 @@
     }
     draw(palette, dt) {
       const viewer = this.viewer, unit = viewer.unit;
-      const step = division((viewer.span * 105) / viewer.w, unit);
-      updateText(this.title, timeText(step, unit) + ' / div');
+      const block = viewer.options?.blockLayout;
+      const precise = block && viewer.filteredStreams().some(s => !Number.isInteger(1000 / (s.tickFrequency || 1000)));
+      const step = division(Math.max((viewer.span * 105) / viewer.w, block ? (precise ? 1e-6 : 1e-3) : 0), unit);
+      const format = time => block ? blockTimeText(time, precise) : timeText(time, unit);
+      updateText(this.title, block ? format(viewer.start) + ' – ' + format(viewer.start + viewer.span) +
+        '\nMarker ' + format(viewer.marker) + '  Cursor ' + format(viewer.hover) : format(step) + ' / div');
       const ticks = [];
       const first = Math.ceil(viewer.start / step);
       for (let i = 0; i < 500; i++) {
@@ -731,7 +803,7 @@
           ctx.fillStyle = palette.border;
           ctx.fillRect(Math.floor(x), h - 6, 1, 6);
           ctx.fillStyle = palette.muted;
-          ctx.fillText(timeText(t, unit), x + 3, h - 9);
+          ctx.fillText(format(t), x + 3, h - 9);
         }
         viewer.drawCursors(ctx, viewer.w, h, null);
       }
@@ -809,6 +881,7 @@
       this.navigationTracks = new WeakMap();
       this.detailJobs = new Map();
       this.floatStreams = new Set();
+      this.frameWindows = new Set();
       this.activity = 'Opening recording…';
       this.side = Math.max(120, Math.round((root.clientWidth || 1024) / 8));
       this.createLayout();
@@ -844,6 +917,7 @@
       });
       this.listen(this.split, 'pointerdown', e =>
         this.drag(e, ev => this.resizeSide(ev.clientX - r.getBoundingClientRect().left)));
+      if (this.options.blockLayout) this.rulerRow.classList.add('sv-block-ruler');
       const bottom = this.options.rulerPosition !== 'top';
       r.append(
         this.toolbar,
@@ -1234,14 +1308,14 @@
       let newChoices = false;
       for (const [i, s] of (cat.signals || []).entries()) {
         if (!s.infoOnly && !this.fieldSelection.has(s.id)) {
-          this.fieldSelection.set(s.id, this.savedChoice('signals', s.id, !s.hidden));
+          this.fieldSelection.set(s.id, this.savedChoice('signals', s.id, !(s.hidden || this.options.presentation?.streams?.[s.streamId]?.hidden.includes(s.fieldName))));
           newChoices = true;
         }
         if (!this.colours.has(s.id)) this.colours.set(s.id, s.color || colours[i % colours.length]);
       }
       for (const stream of cat.streams || [])
         if (!this.selection.has(stream.id)) {
-          this.selection.set(stream.id, this.savedChoice('streams', stream.id, !stream.hidden));
+          this.selection.set(stream.id, this.savedChoice('streams', stream.id, this.options.presentation?.streams?.[stream.id]?.visible ?? !stream.hidden));
           newChoices = true;
         }
       if (newChoices && (this.options?.hostEvents || this.options?.onPanelChoices)) {
@@ -1832,6 +1906,7 @@
         }
         const b = element('button', 'sv-menu-option');
         b.type = 'button';
+        b.disabled = !!item.disabled;
         b.setAttribute('role', item.checked == null ? 'menuitem' : 'menuitemcheckbox');
         b.append(element('span', '', item.label));
         b.onclick = () => {
@@ -1895,8 +1970,16 @@
         this.call('fit', displayed ? { streamIds: this.visibleIds() } : {})
           .then((r) => {
             if (r) {
-              const span = r.end - r.start;
-              this.navigate(r.start, span > 0 ? span : 1);
+              let {start, end} = r;
+              if (this.annotations) {
+                for (const items of [this.annotations.global || [], ...this.annotations.lanes.values()]) {
+                  for (const item of items) {
+                    start = Math.min(start, item.time);
+                    end = Math.max(end, item.end ?? item.time);
+                  }
+                }
+              }
+              this.navigate(start, end > start ? end - start : 1);
             }
           })
           .catch((e) => this.setStatus(e.message));
@@ -1904,6 +1987,12 @@
         this.navigate(this.marker - this.span / 2, this.span);
       else if (id === 'end')
         this.navigate((this.catalogue.range?.end || this.start + this.span) - this.span, this.span);
+      else if (id === 'first' || id === 'last') {
+        // Strict navigation beyond the data bounds also handles zero and tied starts.
+        const first = id === 'first';
+        return this.lookup('navigate', first ? 'next' : 'previous',
+          first ? -Number.MAX_VALUE : Number.MAX_VALUE);
+      }
       else if (id === 'prev' || id === 'next') this.lookup('navigate', id === 'prev' ? 'previous' : 'next');
       else if (id === 'prevEdge' || id === 'nextEdge')
         this.lookup('transition', id === 'prevEdge' ? 'previous' : 'next');
@@ -1978,10 +2067,36 @@
     }
     persist(params) {
       this.rememberView(true);
+      if (this.options.presentation?.streams?.[params.streamId]?.member)
+        this.options.onBlockAction?.({type:'visibility', streamId:params.streamId, field:params.fieldName, visible:params.visible});
       if (this.capable('saveSelection'))
         this.call('saveSelection', params)
           .then(() => this.refreshViewport())
           .catch((e) => this.setStatus(e.message));
+    }
+    setPresentation(presentation) {
+      this.options.presentation = presentation;
+      for (const stream of this.catalogue.streams || []) {
+        const entry = presentation.streams[stream.id];
+        if (!entry?.member) continue;
+        this.selection.set(stream.id, entry.visible);
+        for (const s of this.catalogue.signals) {
+          if (s.streamId === stream.id && !s.infoOnly) this.fieldSelection.set(s.id, !entry.hidden.includes(s.fieldName));
+        }
+      }
+      this.renderRows();
+      this.geometry();
+      this.inspect();
+      this.refreshViewport();
+    }
+    annotationRow(items, panel) {
+      const row = element('div', 'sv-grid sv-annotations');
+      const label = panel ? 'Stream tags' : 'Global tags';
+      row.append(element('span', 'sv-cell', label));
+      if (panel) panel.rows.add({ id:'tags', el:row });
+      else this.body.append(row);
+      const lane = new TimelineLane(this, row, [], panel?.st, { info:true, rangeTypes:new Set(), label });
+      lane.annotations = items;
     }
     retireRows() {
       for (const object of this.rowObjects) object.dispose();
@@ -2031,6 +2146,11 @@
       }
       const rows = new RowList(this.body);
       const groups = this.filteredStreams();
+      if (this.options.blockLayout) {
+        this.annotations = annotations(groups, this.options.presentation);
+        if (this.annotations.global) this.annotationRow(this.annotations.global);
+        this.toolbarLayout();
+      }
       const infoScopes = new Map();
       const hostInfoLanes = [...(this.options.infoLanes || [])];
       for (const scope of this.catalogue.rangeScopes || []) {
@@ -2067,11 +2187,23 @@
             signalIds: [...signalIds].filter(signalId => this.signalMap.has(signalId)),
           }, p));
         }
-        if (st.error) {
+        if (this.options.blockLayout) {
+          const tags = this.annotations.lanes.get(st.id);
+          if (tags) this.annotationRow(tags, p);
+          const annotations = [...this.signalMap.values()].filter(s =>
+            s.streamId === st.id && s.infoOnly && this.names.get(s.graphType) === 'slices');
+          if (annotations.length) {
+            const row = element('div', 'sv-grid sv-annotations');
+            row.append(element('span', 'sv-cell', annotations.map(s => s.label).join(', ')));
+            p.rows.add({ id: 'annotations', el: row });
+            new TimelineLane(this, row, annotations.map(s => s.id), st, { info: true, rangeTypes: new Set() });
+          }
+        }
+        if (st.error && !this.options.blockLayout) {
           const error = element('div', 'sv-diagnostic', st.error);
           p.rows.add({ id: 'diagnostic', el: error });
         }
-        if (st.headingOnly) continue;
+        if (st.headingOnly || (st.error && this.options.blockLayout)) continue;
         const dedicated = new Set(media ? [] : xyIds.filter(id => this.waveformRowIds.has(id)));
         const enabled = new Set(ids.filter(id => dedicated.has(id) || this.fieldSelection.get(id) !== false));
         if (st.sharedYScale) p.sharedScaleIds = xyIds.filter((id) => enabled.has(id));
@@ -2099,6 +2231,14 @@
         this.updateDetail(p);
       }
       this.addInfoLanes(rows, hostInfoLanes);
+      if (this.options.blockLayout) {
+        const hidden = this.streams().filter(s => this.selection.get(s.id) === false);
+        for (const s of hidden) {
+          const show = element('button', 'sv-menu-option', 'Show ' + s.label);
+          show.onclick = () => this.toggleStream(s);
+          if (!this.options.onBlockAction || !this.options.presentation?.streams?.[s.id]?.member) this.body.append(show);
+        }
+      }
       if (!rows.elements.size && !tags.length)
         this.body.append(
           element('div', 'sv-empty', this.opened ? 'No displayed streams' : 'Opening recording…'),
@@ -2159,7 +2299,7 @@
       const group = element('div', 'sv-grid sv-xy-group');
       const stack = element('div', 'sv-xy-stack');
       p.side = element('div', 'sv-left sv-xy-sidebar');
-      p.side.append(element('span', 'sv-meta', 'Selected signals'));
+      if (!this.options?.blockLayout) p.side.append(element('span', 'sv-meta', 'Selected signals'));
       group.append(p.side, stack);
       p.rows.add({ id: 'xy', el: group });
       new ValueSidebar(p, fields, p.side);
@@ -2237,6 +2377,30 @@
       if (!p.stats) return;
       const d = this.details.get(p.st.id),
         str = [];
+      if (this.options?.blockLayout) {
+        const hidden = this.options.presentation?.streams?.[p.st.id]?.hidden || [];
+        const unknown = hidden.filter(name => !(p.st.fields || []).some(f => f.name === name));
+        const count = d?.header?.count;
+        const warnings = [];
+        if (unknown.length) warnings.push(p.st.label + ': check hidden field names ' + unknown.join(', '));
+        if (Number.isInteger(count) && count !== (d.recordCount ?? d.records.length))
+          warnings.push(p.st.label + ' at tick ' + d.timeslot + ': correct the header count to match the payload.');
+        p.stats.title = warnings.join('\n');
+        if (p.stats.title && p.lastWarning !== p.stats.title)
+          this.options.onBlockAction?.({type:'warning', text:p.stats.title});
+        p.lastWarning = p.stats.title;
+        p.stats.textContent = 'slot: ' + (d?.timeslot ?? '-') + ' block: ' + (d?.blockNumber ?? '-') +
+          ' of ' + (d?.blockCount ?? p.st.blockCount ?? '-') + ' block-size: ' + (d?.size ?? '-') + ' bytes';
+        const errors = (p.st.diagnostics || []).filter(d => d.severity === 'error');
+        if (errors.length || p.st.error) {
+          const icon = element('span', 'codicon codicon-error');
+          icon.title = errors.map(e => [e.file, e.message, e.timeslot == null ? '' : 'tick ' + e.timeslot,
+            e.byteOffset == null ? '' : 'byte ' + e.byteOffset, e.guidance].filter(Boolean).join(' · ')).join('\n') || p.st.error;
+          icon.setAttribute('aria-label', icon.title);
+          p.stats.prepend(icon);
+        }
+        return;
+      }
       if (p.st.description) str.push(p.st.description);
       if (p.st.blockCount != null)
         str.push('blocks: ' + p.st.blockCount, 'size: ' + (d?.size ?? '—') + ' bytes');
@@ -2244,6 +2408,8 @@
     }
     groupMenu(anchor, p) {
       const items = this.sidebarActions(p.st);
+      if (this.options.blockLayout && this.options.presentation?.streams?.[p.st.id]?.member)
+        items.unshift({label:'Hide stream', click:() => this.toggleStream(p.st)});
       const ids = this.streamIds(p.st);
       items.push({
         label: 'Export stream…',
@@ -2606,15 +2772,21 @@
         if (available && p.thumb.getAttribute('src') !== src) p.thumb.src = src;
         p.thumb.hidden = !available;
         p.thumb.parentElement.disabled = !available;
+        if (this.frameWindows?.has(p.st.id))
+          this.options.onBlockAction({type:'frame', streamId:p.st.id, src:available ? src : null});
       }
       for (const item of p.valCells || []) item.update(d);
       if (p.records && p.lastDetail !== d) {
         p.lastDetail = d;
         p.records.replaceChildren();
-        if (d?.records?.length > 1) this.recordTable(p.records, d.records);
+        p.records.onscroll = null;
+        p.records.scrollTop = 0;
+        if (d?.records?.length > 1) this.recordTable(p.records, d.records, p, d);
       }
     }
-    recordTable(container, records) {
+    recordTable(container, records, panel, detail) {
+      const total = detail?.recordCount ?? records.length;
+      let pageOffset = 0, page = records, request = 0;
       const fields = Object.keys(records[0] || {});
       if (!fields.length) return;
       const table = element('table');
@@ -2627,7 +2799,24 @@
       container.append(table);
       let prev = -1;
       const render = () => {
-        const first = clamp(Math.floor(container.scrollTop / 20) - 2, 0, records.length - 1);
+        const first = clamp(Math.floor(container.scrollTop / 20) - 2, 0, total - 1);
+        const last = Math.min(total, first + 24);
+        if (first < pageOffset || last > pageOffset + page.length) {
+          const revision = ++request;
+          const offset = Math.max(0, first - 12);
+          this.call('inspect', { streamId: panel.st.id, time: detail.time, recordOffset: offset, recordLimit: 64 })
+            .then(next => {
+              if (panel.lastDetail !== detail || revision !== request || !container.isConnected ||
+                  next?.timeslot !== detail.timeslot || next?.recordCount !== total ||
+                  next?.recordOffset !== offset || !next.records?.length) return;
+              pageOffset = offset;
+              page = next.records;
+              prev = -1;
+              render();
+            }).catch(error => { if (panel.lastDetail === detail) this.setStatus(error.message); });
+          return;
+        }
+        request++;
         if (first === prev) return;
         prev = first;
         body.replaceChildren();
@@ -2641,18 +2830,17 @@
           body.append(row);
         };
         pad(first);
-        const last = Math.min(records.length, first + 24);
         for (let i = first; i < last; i++) {
           const tr = element('tr');
           for (const f of fields) {
-            const text = this.valueText(records[i][f]);
+            const text = this.valueText(page[i - pageOffset][f]);
             const td = element('td', '', text);
             td.title = text;
             tr.append(td);
           }
           body.append(tr);
         }
-        pad(records.length - last);
+        pad(total - last);
       };
       container.onscroll = render;
       render();
@@ -3017,9 +3205,13 @@
       this.detailJobs.set(streamId, job);
       const panel = this.panels.get(streamId);
       const params = { streamId, time };
-      if (panel?.st.kind === 'image') {
+      if (panel?.st.kind === 'image' && !this.options?.blockLayout) {
         if (panel.previewSize) params.previewSize = panel.previewSize;
         else params.includeImage = false;
+      }
+      if (this.options?.blockLayout && panel?.st.kind === 'values' && this.capable('inspectPaging')) {
+        params.recordOffset = 0;
+        params.recordLimit = 64;
       }
       this.call('inspect', params)
         .then((result) => {
@@ -3066,6 +3258,9 @@
         .then((r) => {
           if (this.markerLookup === params && finite(r?.time)) {
             const position = mode === 'snap' ? transitionWithHysteresis(previous, r.time, time) : r.time;
+            if (method === 'navigate' && Math.abs(time) === Number.MAX_VALUE) {
+              this.navigate(mode === 'next' ? position : position - this.span + this.span / this.w, this.span);
+            }
             this.setMarker(position, true);
           }
         })
@@ -3556,7 +3751,18 @@
       }
       return false;
     }
+    closeFrame(streamId) {
+      this.frameWindows.delete(streamId);
+    }
     async openMedia(st, mode, frameTime) {
+      if (st && this.options.blockLayout && this.options.onBlockAction) {
+        const src = this.details.get(st.id)?.image?.src;
+        if (safeImage(src)) {
+          this.frameWindows.add(st.id);
+          this.options.onBlockAction({type:'openFrame', streamId:st.id, src});
+        }
+        return;
+      }
       if (!st) return;
       try {
         const time = frameTime ?? this.marker ?? this.start;
@@ -3743,6 +3949,7 @@
     projectedPoints,
     parseScale,
     timeText,
+    blockTimeText,
     division,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

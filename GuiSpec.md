@@ -25,6 +25,25 @@ export function mountTimeline(element, binding) {
 
 Dispose before reusing the element. To restore a panel, open a fresh binding and mount with saved `viewState`. [Desktop registration](InterfaceSpec.md#desktop-binding-and-control-messages)
 
+### Block recording layout
+
+Set `blockLayout: true`, `rulerPosition: 'top'`, `zoomAnchor: 'center'`,
+`fitScope: 'displayed'` and `statusBar: false` for a fixed zoom and block
+navigation toolbar. Block times are in seconds. Supply stream `tickFrequency`
+and inspection `timeslot`, one-based `blockNumber`, `blockCount` and `size`.
+The marker selects the block and its image. The pointer has a separate readout.
+Timed info-only slices are text annotations independent of block boundaries.
+
+Pass `presentation` at mount or call `viewer.setPresentation(presentation)`.
+Its optional `global` lane and each `streams[id].lane` contain a `tags` array
+of `{tick, end?, value, className?, labels?}` with an exclusive end tick.
+An empty array retains the lane. Stream entries contain `name`, `member`,
+`visible` and `hidden` (field names). Set `configurable` for membership actions.
+The optional `onBlockAction(event)` callback receives `membership`, `visibility`,
+`createTags`, `warning`, `openFrame` and `frame` events. A host resolves stream
+IDs to its own files and authorizes edits. Pass the stream ID to
+`viewer.closeFrame(id)` when the external frame window closes.
+
 ### Host options
 
 Settings apply within the assignment. Saved choices override catalogue `hidden` and the initial range.

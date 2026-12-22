@@ -19,7 +19,25 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { Viewer } = require('../viewer');
+const { Viewer, blockTimeText } = require('../viewer');
+
+test('block ruler uses recording precision and carries rounded times', () => {
+  assert.equal(blockTimeText(5.012, false), '5:12');
+  assert.equal(blockTimeText(125, false), '2:05:0');
+  assert.equal(blockTimeText(5.0125, true), '5:12.500');
+  assert.equal(blockTimeText(3605.000003, true), '1:00:05:0.3');
+  assert.equal(blockTimeText(59.9999999, true), '1:00:0.0');
+});
+
+test('block statistics distinguish empty blocks from no selection', () => {
+  const panel = { stats: {}, st: { id: 'm', blockCount: 2 } };
+  const host = { options: { blockLayout: true }, details: new Map() };
+  Viewer.prototype.stats.call(host, panel);
+  assert.match(panel.stats.textContent, /slot: -.*block: - of 2.*block-size: -/);
+  host.details.set('m', { timeslot: 0, blockNumber: 1, size: 0 });
+  Viewer.prototype.stats.call(host, panel);
+  assert.equal(panel.stats.textContent, 'slot: 0 block: 1 of 2 block-size: 0 bytes');
+});
 
 test('frame-driven viewport requests stay responsive when window timers are throttled', async t => {
   let now = 100;

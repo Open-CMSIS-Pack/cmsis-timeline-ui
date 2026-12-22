@@ -130,6 +130,9 @@ body,
   flex: none;
   border-bottom: 1px solid var(--sv-border);
 }
+.sv-block-ruler.sv-ruler-row { height: 52px; }
+.sv-block-ruler .sv-ruler-title { white-space: pre-line; overflow: auto; max-height: 52px; }
+.sv-annotations { height: 26px; }
 .sv-ruler-title,
 .sv-tag-heading {
   color: var(--sv-muted);
