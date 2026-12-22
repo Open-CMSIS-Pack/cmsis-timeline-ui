@@ -82,6 +82,12 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Test standalone browser embedding
+        if: matrix.target == 'linux'
+        run: |
+          npx playwright install --with-deps chromium --only-shell
+          npm run test:embedding
+
   package:
     needs: build
     runs-on: ubuntu-latest
